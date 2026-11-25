@@ -22,6 +22,7 @@ export interface OutgoingEmail {
   bcc: string | null;
   subject: string;
   html: string;
+  docUrl: string | null; // correo guía: el relé lee este archivo de Drive
 }
 
 // Reclama hasta BATCH correos pendientes (o cuyo lease venció sin confirmar)
@@ -57,7 +58,14 @@ export function claimEmails(now = new Date()): Promise<OutgoingEmail[]> {
     });
     return tx.emailOutbox.findMany({
       where: { id: { in: ids } },
-      select: { id: true, to: true, bcc: true, subject: true, html: true },
+      select: {
+        id: true,
+        to: true,
+        bcc: true,
+        subject: true,
+        html: true,
+        docUrl: true,
+      },
       orderBy: { createdAt: "asc" },
     });
   });

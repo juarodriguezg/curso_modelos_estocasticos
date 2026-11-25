@@ -4,9 +4,10 @@ import { verifyLink } from "@/lib/lecturas/enlaces";
 import { readingErrorResponse } from "@/lib/lecturas/http";
 import { formatDeadline } from "@/lib/lecturas/plazos";
 import {
-  activeCandidate,
+  currentCandidate,
+  deadlineFor,
   displayName,
-  refreshProcess,
+  refreshReading,
   respond,
 } from "@/lib/lecturas/proceso";
 import { prisma } from "@/lib/prisma";
@@ -21,7 +22,7 @@ const INVALID = "El enlace no es válido o ya venció";
 async function candidateFor(token: unknown) {
   const payload = verifyLink(token);
   if (!payload) return null;
-  const candidate = await prisma.chapterCandidate.findUnique({
+  const candidate = await prisma.readingCandidate.findUnique({
     where: { id: payload.c },
   });
   return candidate ? { payload, candidate } : null;
@@ -34,37 +35,32 @@ export async function GET(req: NextRequest) {
     if (!found) return NextResponse.json({ error: INVALID }, { status: 400 });
     const { payload, candidate } = found;
 
-    const p = await refreshProcess(candidate.processId);
-    const me = p.candidates.find((c) => c.id === candidate.id);
+    const r = await refreshReading(candidate.readingId);
+    const me = r.candidates.find((c) => c.id === candidate.id);
     if (!me) return NextResponse.json({ error: INVALID }, { status: 400 });
 
     const isTurn =
-      p.status === "PUBLISHED" && activeCandidate(p.candidates)?.id === me.id;
+      r.status === "ACTIVE" && currentCandidate(r.candidates)?.id === me.id;
     const canAct =
-      me.status === "PENDING" &&
-      p.status === "PUBLISHED" &&
-      p.course.status === "ACTIVE" &&
-      (payload.a === "reject" || isTurn);
-
+      me.status === "PENDING" && isTurn && r.course.status === "ACTIVE";
     const reason = canAct
       ? null
       : me.status === "ACCEPTED"
-        ? "Ya aceptaste este capítulo."
+        ? "Ya aceptaste esta lectura."
         : me.status === "REJECTED"
-          ? "Ya rechazaste este capítulo."
+          ? "Ya rechazaste esta lectura."
           : me.status === "EXPIRED"
             ? "Tu turno venció."
-            : p.status !== "PUBLISHED"
-              ? "El capítulo ya no está en sorteo."
-              : "Aún no es tu turno: espera el correo que te avisa cuando llegue.";
+            : r.status !== "ACTIVE"
+              ? "La lectura ya no está en sorteo."
+              : "Aún no es tu turno: te avisaremos por correo si llega.";
 
     return NextResponse.json({
       action: payload.a,
       student: displayName(me.student),
-      chapter: p.chapter.name,
-      pages: `pp. ${p.chapter.startPage}–${p.chapter.endPage}`,
-      course: courseLabel(p.course),
-      deadline: me.turnExpiresAt ? formatDeadline(me.turnExpiresAt) : null,
+      reading: r.name,
+      course: courseLabel(r.course),
+      deadline: formatDeadline(deadlineFor(r, me.position)),
       canAct,
       reason,
     });
@@ -81,7 +77,7 @@ export async function POST(req: NextRequest) {
     if (!found) return NextResponse.json({ error: INVALID }, { status: 400 });
     const { payload, candidate } = found;
     await respond(
-      candidate.processId,
+      candidate.readingId,
       candidate.studentId,
       payload.a === "accept",
       "link",

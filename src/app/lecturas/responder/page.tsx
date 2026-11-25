@@ -5,8 +5,7 @@ import { useEffect, useState } from "react";
 interface LinkInfo {
   action: "accept" | "reject";
   student: string;
-  chapter: string;
-  pages: string;
+  reading: string;
   course: string;
   deadline: string | null;
   canAct: boolean;
@@ -89,7 +88,7 @@ export default function ResponderPage() {
               className="text-sm mt-2"
               style={{ color: "var(--color-text-dark)" }}
             >
-              <strong>{info.chapter}</strong> ({info.pages})
+              <strong>{info.reading}</strong>
               <br />
               <span style={{ color: "var(--color-text-medium)" }}>
                 {info.course}

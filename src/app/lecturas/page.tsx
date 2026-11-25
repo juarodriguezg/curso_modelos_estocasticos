@@ -5,34 +5,37 @@ import { useCallback, useEffect, useState } from "react";
 import Footer from "@/components/Footer";
 import Sidebar from "@/components/Sidebar";
 import { useToast } from "@/components/Toast";
+import { parseBogotaLocal } from "@/lib/lecturas/plazos";
 
-type ProcessStatus = "PUBLISHED" | "OPEN" | "ASSIGNED" | "CLOSED";
+type Status =
+  | "SCHEDULED"
+  | "ACTIVE"
+  | "OPEN"
+  | "ASSIGNED"
+  | "CLOSED"
+  | "SKIPPED";
 
-interface Chapter {
+interface ReadingView {
   id: string;
   name: string;
-  startPage: number;
-  endPage: number;
-  process: {
+  status: Status;
+  drawAt: string;
+  deliveryAt: string;
+  openUntil: string | null;
+  currentCandidateId: string | null;
+  candidates: {
     id: string;
-    status: ProcessStatus;
-    openUntil: string | null;
-    activeCandidateId: string | null;
-    candidates: {
-      id: string;
-      name: string;
-      position: number;
-      status: "PENDING" | "ACCEPTED" | "REJECTED" | "EXPIRED";
-      turnExpiresAt: string | null;
-    }[];
-    assignment: { name: string } | null;
-  } | null;
+    name: string;
+    position: number;
+    status: "PENDING" | "ACCEPTED" | "REJECTED" | "EXPIRED";
+    deadline: string;
+  }[];
+  assignedTo: { name: string } | null;
   me: {
     position: number;
     status: string;
-    turnExpiresAt: string | null;
-    canAccept: boolean;
-    canReject: boolean;
+    deadline: string;
+    isTurn: boolean;
   } | null;
   canTakeOpen: boolean;
   assignedToMe: boolean;
@@ -43,8 +46,13 @@ interface CourseReadings {
   label: string;
   subject: string;
   status: "ACTIVE" | "FINALIZED";
-  material: { name: string; url: string };
-  chapters: Chapter[];
+  book: {
+    name: string;
+    url: string;
+    passagesUrl: string | null;
+    guidelinesUrl: string | null;
+  };
+  readings: ReadingView[];
 }
 
 interface Notice {
@@ -52,25 +60,33 @@ interface Notice {
   title: string;
   body: string;
   readAt: string | null;
-  createdAt: string;
 }
 
-const formatBogota = (iso: string) =>
-  new Intl.DateTimeFormat("es-CO", {
-    timeZone: "America/Bogota",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
-
-const STATUS_LABEL: Record<ProcessStatus, string> = {
-  PUBLISHED: "En sorteo",
-  OPEN: "Abierto al curso",
-  ASSIGNED: "Asignado",
-  CLOSED: "Cerrado",
+// "2026-11-24T23:59" (hora de Bogotá) → "martes, 24 de noviembre, 11:59 p. m."
+const fmt = (local: string) => {
+  const d = parseBogotaLocal(local);
+  return d
+    ? new Intl.DateTimeFormat("es-CO", {
+        timeZone: "America/Bogota",
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(d)
+    : local;
 };
+
+const STATUS_LABEL: Record<Status, string> = {
+  SCHEDULED: "Sorteo programado",
+  ACTIVE: "En sorteo",
+  OPEN: "Abierta al curso",
+  ASSIGNED: "Asignada",
+  CLOSED: "Cerrada",
+  SKIPPED: "No se sorteó",
+};
+
+const POSITION_LABEL = ["Elegido", "1.er elegible", "2.º elegible"];
 
 async function api(url: string, init: RequestInit = {}) {
   const token = localStorage.getItem("token");
@@ -85,8 +101,8 @@ async function api(url: string, init: RequestInit = {}) {
   return { ok: res.ok, status: res.status, data };
 }
 
-// Lecturas del estudiante (módulo 4.5): responder su turno, tomar capítulos
-// abiertos y ver las listas de sus cursos.
+// Lecturas del estudiante (módulo 4.5): responder su turno, tomar lecturas
+// abiertas y ver el cronograma y los sorteos de sus cursos.
 export default function LecturasPage() {
   const { toast } = useToast();
   const [courses, setCourses] = useState<CourseReadings[] | null>(null);
@@ -136,10 +152,14 @@ export default function LecturasPage() {
   };
 
   const unread = notices.filter((n) => !n.readAt);
-  const pending = (courses ?? []).flatMap((c) =>
-    c.chapters
-      .filter((ch) => ch.me?.canReject || ch.canTakeOpen)
-      .map((ch) => ({ course: c, ch })),
+  const actions = (courses ?? []).flatMap((c) =>
+    c.readings
+      .filter(
+        (r) =>
+          r.canTakeOpen ||
+          (r.status === "ACTIVE" && r.me?.status === "PENDING"),
+      )
+      .map((r) => ({ course: c, r })),
   );
 
   return (
@@ -207,17 +227,15 @@ export default function LecturasPage() {
             </section>
           )}
 
-          {pending.map(({ course, ch }) => {
-            const p = ch.process;
-            if (!p) return null;
-            const myTurn = ch.me?.canAccept;
+          {actions.map(({ course, r }) => {
+            const myTurn = !!r.me?.isTurn;
             return (
               <section
-                key={`${course.id}-${ch.id}`}
+                key={r.id}
                 className="card p-5 border-2"
                 style={{
                   borderColor:
-                    myTurn || ch.canTakeOpen
+                    myTurn || r.canTakeOpen
                       ? "var(--color-accent)"
                       : "var(--color-border)",
                 }}
@@ -226,87 +244,89 @@ export default function LecturasPage() {
                   className="text-lg font-semibold"
                   style={{ color: "var(--color-header)" }}
                 >
-                  {ch.canTakeOpen
-                    ? "Capítulo disponible para el curso"
+                  {r.canTakeOpen
+                    ? "Lectura abierta al curso"
                     : myTurn
-                      ? "Es tu turno"
-                      : `Eres el candidato n.º ${ch.me?.position}`}
+                      ? r.me?.position === 1
+                        ? "Fuiste seleccionado"
+                        : "Ahora es tu turno"
+                      : `Estás en lista de espera (${POSITION_LABEL[(r.me?.position ?? 1) - 1]})`}
                 </h2>
                 <p
                   className="text-sm mt-1"
                   style={{ color: "var(--color-text-dark)" }}
                 >
-                  <strong>{ch.name}</strong> (pp. {ch.startPage}–{ch.endPage}) ·{" "}
-                  {course.label}
+                  <strong>{r.name}</strong> · {course.label}
                 </p>
                 <p
                   className="text-sm mt-1"
                   style={{ color: "var(--color-text-medium)" }}
                 >
-                  {ch.canTakeOpen && p.openUntil
-                    ? `Cualquier estudiante puede tomarlo hasta el ${formatBogota(p.openUntil)}; lo obtiene el primero que acepte.`
-                    : myTurn && ch.me?.turnExpiresAt
-                      ? `Tienes hasta el ${formatBogota(ch.me.turnExpiresAt)} para responder.`
-                      : ch.me?.turnExpiresAt
-                        ? `Tu turno llega si los candidatos anteriores rechazan o vencen; tu plazo sería hasta el ${formatBogota(ch.me.turnExpiresAt)}. Puedes rechazar desde ya.`
+                  {r.canTakeOpen && r.openUntil
+                    ? `La primera persona que la acepte queda asignada. Disponible hasta el ${fmt(r.openUntil)}`
+                    : myTurn && r.me
+                      ? `Tienes hasta el ${fmt(r.me.deadline)} para responder. Entrega: ${fmt(r.deliveryAt)}`
+                      : r.me
+                        ? `Si los anteriores no aceptan, te llegará tu turno; tu plazo sería hasta el ${fmt(r.me.deadline)}`
                         : ""}
                 </p>
-                <div className="flex gap-2 mt-3 flex-wrap">
-                  {ch.canTakeOpen && (
-                    <button
-                      type="button"
-                      className="btn btn-primary text-sm disabled:opacity-50"
-                      disabled={busy === p.id}
-                      onClick={() =>
-                        act(
-                          p.id,
-                          `/api/lecturas/${p.id}/accept-open`,
-                          {},
-                          `¿Tomar «${ch.name}»?`,
-                          "El capítulo es tuyo",
-                        )
-                      }
-                    >
-                      Tomar el capítulo
-                    </button>
-                  )}
-                  {myTurn && (
-                    <button
-                      type="button"
-                      className="btn btn-primary text-sm disabled:opacity-50"
-                      disabled={busy === p.id}
-                      onClick={() =>
-                        act(
-                          p.id,
-                          `/api/lecturas/${p.id}/respond`,
-                          { accept: true },
-                          `¿Aceptas la lectura «${ch.name}»?`,
-                          "Lectura aceptada",
-                        )
-                      }
-                    >
-                      Acepto
-                    </button>
-                  )}
-                  {ch.me?.canReject && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost text-sm disabled:opacity-50"
-                      disabled={busy === p.id}
-                      onClick={() =>
-                        act(
-                          p.id,
-                          `/api/lecturas/${p.id}/respond`,
-                          { accept: false },
-                          `¿Rechazar «${ch.name}»? El turno pasará al siguiente candidato y tu peso en los sorteos bajará.`,
-                          "Rechazo registrado",
-                        )
-                      }
-                    >
-                      No acepto
-                    </button>
-                  )}
-                </div>
+                {(myTurn || r.canTakeOpen) && (
+                  <div className="flex gap-2 mt-3 flex-wrap">
+                    {r.canTakeOpen ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary text-sm disabled:opacity-50"
+                        disabled={busy === r.id}
+                        onClick={() =>
+                          act(
+                            r.id,
+                            `/api/lecturas/${r.id}/accept-open`,
+                            {},
+                            `¿Tomar «${r.name}»?`,
+                            "La lectura es tuya",
+                          )
+                        }
+                      >
+                        Tomar la lectura
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary text-sm disabled:opacity-50"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            act(
+                              r.id,
+                              `/api/lecturas/${r.id}/respond`,
+                              { accept: true },
+                              `¿Aceptas la lectura «${r.name}»?`,
+                              "Lectura aceptada",
+                            )
+                          }
+                        >
+                          Acepto
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-sm disabled:opacity-50"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            act(
+                              r.id,
+                              `/api/lecturas/${r.id}/respond`,
+                              { accept: false },
+                              `¿Rechazar «${r.name}»? El turno pasará al siguiente y tu peso en los sorteos bajará.`,
+                              "Rechazo registrado",
+                            )
+                          }
+                        >
+                          No acepto
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })}
@@ -320,7 +340,7 @@ export default function LecturasPage() {
               className="text-sm text-center py-12"
               style={{ color: "var(--color-text-muted)" }}
             >
-              Tus cursos aún no tienen una lectura asignada.
+              Tus cursos aún no tienen lecturas.
             </p>
           ) : (
             courses.map((c) => (
@@ -346,64 +366,76 @@ export default function LecturasPage() {
                       {c.status === "FINALIZED" && " · finalizado"}
                     </p>
                   </div>
-                  <a
-                    href={c.material.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-ghost text-sm"
-                  >
-                    <BookOpen className="w-4 h-4" /> {c.material.name}
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <div className="flex gap-2 flex-wrap">
+                    <a
+                      href={c.book.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost text-sm"
+                    >
+                      <BookOpen className="w-4 h-4" /> {c.book.name}
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    {c.book.passagesUrl && (
+                      <a
+                        href={c.book.passagesUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-ghost text-sm"
+                      >
+                        Pasajes <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {c.book.guidelinesUrl && (
+                      <a
+                        href={c.book.guidelinesUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-ghost text-sm"
+                      >
+                        Lineamientos <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <ul
                   className="divide-y"
                   style={{ borderColor: "var(--color-border)" }}
                 >
-                  {c.chapters.map((ch) => (
+                  {c.readings.map((r) => (
                     <li
-                      key={ch.id}
+                      key={r.id}
                       className="py-2 text-sm"
                       style={{ color: "var(--color-text-dark)" }}
                     >
                       <div className="flex justify-between gap-3 flex-wrap">
-                        <span>
-                          {ch.name}{" "}
-                          <span
-                            className="text-xs"
-                            style={{ color: "var(--color-text-muted)" }}
-                          >
-                            pp. {ch.startPage}–{ch.endPage}
-                          </span>
-                        </span>
+                        <span>{r.name}</span>
                         <span
                           className="text-xs"
                           style={{ color: "var(--color-text-medium)" }}
                         >
-                          {ch.process
-                            ? STATUS_LABEL[ch.process.status]
-                            : "Sin sortear"}
-                          {ch.process?.assignment &&
-                            ` · ${ch.assignedToMe ? "tú" : ch.process.assignment.name}`}
+                          {r.status === "SCHEDULED"
+                            ? `Sorteo el ${fmt(r.drawAt)}`
+                            : STATUS_LABEL[r.status]}
+                          {r.assignedTo &&
+                            ` · ${r.assignedToMe ? "tú" : r.assignedTo.name}`}
                         </span>
                       </div>
-                      {ch.process?.status === "PUBLISHED" && (
+                      {r.status === "ACTIVE" && (
                         <ol
                           className="text-xs mt-1"
                           style={{ color: "var(--color-text-medium)" }}
                         >
-                          {ch.process.candidates.map((x) => (
+                          {r.candidates.map((x) => (
                             <li
                               key={x.id}
                               style={{
                                 fontWeight:
-                                  x.id === ch.process?.activeCandidateId
-                                    ? 600
-                                    : 400,
+                                  x.id === r.currentCandidateId ? 600 : 400,
                               }}
                             >
-                              {x.position}. {x.name}
-                              {x.id === ch.process?.activeCandidateId &&
+                              {POSITION_LABEL[x.position - 1]}: {x.name}
+                              {x.id === r.currentCandidateId &&
                                 " — turno vigente"}
                               {x.status === "REJECTED" && " — rechazó"}
                               {x.status === "EXPIRED" && " — venció"}

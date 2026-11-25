@@ -4,7 +4,7 @@ import type { Email } from "./correos";
 type Tx = Prisma.TransactionClient;
 
 export type NotificationType =
-  | "READING_LIST"
+  | "READING_DRAW"
   | "READING_TURN"
   | "READING_OPEN"
   | "READING_ASSIGNED";
@@ -27,14 +27,14 @@ export async function notify(
   });
 }
 
-// Encola un correo ya renderizado; lo envía el relé de Apps Script.
-// `to` vacío = el remitente (la cuenta del relé); se usa para los avisos a todo
-// el curso, que van en copia oculta para no exponer los correos de los demás.
+// Encola un correo; lo envía el relé de Apps Script. `to` vacío = la propia
+// cuenta del relé (avisos en copia oculta). Con `docUrl`, el cuerpo es ese
+// archivo de Drive (correo guía) y el relé lo lee al enviar.
 export async function enqueueEmail(
   tx: Tx,
-  email: Email & { to: string; bcc?: string[] },
+  email: Email & { to: string; bcc?: string[]; docUrl?: string | null },
 ): Promise<void> {
-  const bcc = email.bcc?.filter(Boolean) ?? [];
+  const bcc = [...new Set(email.bcc?.filter(Boolean) ?? [])];
   if (!email.to && bcc.length === 0) return;
   await tx.emailOutbox.create({
     data: {
@@ -42,6 +42,20 @@ export async function enqueueEmail(
       bcc: bcc.length > 0 ? bcc.join(",") : null,
       subject: email.subject,
       html: email.html,
+      docUrl: email.docUrl ?? null,
     },
   });
+}
+
+// Destino de un aviso a todo el curso: la lista de correo del grupo (antes
+// CORREO_GRUPO) con copia oculta a `alsoBcc`; sin lista, copia oculta a todos
+// los estudiantes activos.
+export function courseRecipients(
+  groupEmail: string | null | undefined,
+  studentEmails: string[],
+  alsoBcc: string[] = [],
+): { to: string; bcc: string[] } {
+  return groupEmail
+    ? { to: groupEmail, bcc: alsoBcc }
+    : { to: "", bcc: [...studentEmails, ...alsoBcc] };
 }

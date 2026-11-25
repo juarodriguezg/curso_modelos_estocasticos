@@ -9,7 +9,6 @@ const SECTIONS = [
   { href: "/admin/dashboard", label: "Asignaturas" },
   { href: "/admin/dashboard/periodos", label: "Periodos" },
   { href: "/admin/dashboard/cursos", label: "Cursos" },
-  { href: "/admin/dashboard/libros", label: "Libros" },
 ];
 
 // Navegación entre las secciones del panel de administración.

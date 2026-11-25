@@ -3,15 +3,15 @@ import { readingErrorResponse } from "@/lib/lecturas/http";
 import { respond } from "@/lib/lecturas/proceso";
 import { requireUser } from "@/lib/session";
 
-type Params = { params: Promise<{ processId: string }> };
+type Params = { params: Promise<{ readingId: string }> };
 
-// POST - Respuesta del candidato con su sesión: { accept: boolean }.
-// Aceptar exige el turno vigente (RF-LEC-04); rechazar, ser candidato pendiente
-// (RF-LEC-05). La identidad sale de la sesión.
+// POST - Respuesta del candidato con su sesión: { accept: boolean }. Solo
+// cuenta la del estudiante con el turno vigente (como onFormSubmit); la
+// identidad sale de la sesión.
 export async function POST(req: NextRequest, { params }: Params) {
   const auth = await requireUser(req);
   if ("error" in auth) return auth.error;
-  const { processId } = await params;
+  const { readingId } = await params;
   try {
     const body = await req.json().catch(() => ({}));
     if (typeof body.accept !== "boolean") {
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    await respond(processId, auth.user.id, body.accept, "session");
+    await respond(readingId, auth.user.id, body.accept, "session");
     return NextResponse.json({ ok: true });
   } catch (error) {
     return readingErrorResponse(error, "Error registrando la respuesta");

@@ -1,11 +1,13 @@
 import { TIME_ZONE, todayInBogota } from "@/lib/dates";
-import { OPEN_HOURS, TURN_DEADLINES } from "./config";
+import { SUGGESTED_DEADLINES } from "./config";
 
 // Bogotá está en UTC-5 todo el año (sin horario de verano).
 const BOGOTA_OFFSET_HOURS = 5;
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
-// Instante UTC de una hora local de Bogotá, `dayOffset` días después de `date`.
-function bogotaInstant(
+// Instante UTC de una hora local de Bogotá, `dayOffset` días después de `date`
+// ("AAAA-MM-DD").
+export function bogotaInstant(
   date: string,
   dayOffset: number,
   hour: number,
@@ -17,23 +19,46 @@ function bogotaInstant(
   );
 }
 
-// Plazos fijos de las posiciones 1..3 para una lista publicada en `publishedAt`
-// (RNF-LEC-01). Se calculan una sola vez al publicar (RF-LEC-08).
-export function turnDeadlines(publishedAt: Date): Date[] {
-  const day = todayInBogota(publishedAt);
-  return TURN_DEADLINES.map((t) =>
-    bogotaInstant(day, t.dayOffset, t.hour, t.minute),
+// "AAAA-MM-DDTHH:mm" en hora de Bogotá (valor de un <input type=
+// "datetime-local">) → instante. null si el formato o la fecha no son válidos.
+export function parseBogotaLocal(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const m = LOCAL.exec(value);
+  if (!m) return null;
+  const date = bogotaInstant(
+    `${m[1]}-${m[2]}-${m[3]}`,
+    0,
+    Number(m[4]),
+    Number(m[5]),
   );
+  // Ida y vuelta: rechaza "2026-02-30T10:00" o "…T25:00".
+  return toBogotaLocal(date) === value ? date : null;
 }
 
-// Fin de la apertura a todo el curso, contado desde que el capítulo quedó vacante.
-export function openUntilFrom(vacantAt: Date): Date {
-  return new Date(vacantAt.getTime() + OPEN_HOURS * 3_600_000);
+// Instante → "AAAA-MM-DDTHH:mm" en hora de Bogotá.
+export function toBogotaLocal(date: Date): string {
+  const local = new Date(date.getTime() - BOGOTA_OFFSET_HOURS * 3_600_000);
+  return local.toISOString().slice(0, 16);
 }
 
-// Hora local de Bogotá (0-23) de un instante.
-export function bogotaHour(date: Date): number {
-  return (date.getUTCHours() - BOGOTA_OFFSET_HOURS + 24) % 24;
+// Plazos sugeridos para un sorteo en `drawAt` (SUGGESTED_DEADLINES).
+export function suggestDeadlines(drawAt: Date) {
+  const day = todayInBogota(drawAt);
+  const at = (k: keyof typeof SUGGESTED_DEADLINES) => {
+    const s = SUGGESTED_DEADLINES[k];
+    return bogotaInstant(day, s.dayOffset, s.hour, s.minute);
+  };
+  return {
+    winnerDeadline: at("winner"),
+    eligible1Deadline: at("eligible1"),
+    eligible2Deadline: at("eligible2"),
+    deliveryAt: at("delivery"),
+  };
+}
+
+// Fin del día `endDate` (columna @db.Date) en hora de Bogotá.
+export function endOfBogotaDay(endDate: Date): Date {
+  return new Date(endDate.getTime() + (24 + BOGOTA_OFFSET_HOURS) * 3_600_000);
 }
 
 // "lunes 24 de noviembre, 11:59 p. m." en hora de Bogotá.

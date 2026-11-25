@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { assertCourseWritable } from "@/lib/courses";
+import { parseReadingSettings } from "@/lib/lecturas/validacion";
 import { adminReadingView } from "@/lib/lecturas/vistas";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
 
 type Params = { params: Promise<{ id: string }> };
 
-// GET - Lectura del curso: libro, capítulos con su sorteo, pesos y correos.
+// GET - Lectura del curso: datos (libro, pasajes, lineamientos, correo del
+// grupo), cronograma con su estado, pesos, registro de eventos y correos.
 export async function GET(req: NextRequest, { params }: Params) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
@@ -29,8 +31,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 }
 
-// PUT - Asigna el libro del curso (RF-LEC-01): { materialId } o
-// { materialId: null } para quitarlo. No se puede cambiar si ya hubo sorteos.
+// PUT - Guarda los datos de lectura del curso: { bookName, bookUrl,
+// passagesUrl?, guidelinesUrl?, groupEmail? } (un libro por curso).
 export async function PUT(req: NextRequest, { params }: Params) {
   const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
@@ -43,39 +45,17 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const readOnly = assertCourseWritable(course);
   if (readOnly) return readOnly;
 
-  const body = await req.json().catch(() => ({}));
-  const materialId =
-    typeof body.materialId === "string" && body.materialId
-      ? body.materialId
-      : null;
-
-  const processes = await prisma.chapterProcess.count({
-    where: { courseId: id },
-  });
-  if (processes > 0) {
+  const parsed = parseReadingSettings(await req.json().catch(() => ({})));
+  if (!parsed.ok) {
     return NextResponse.json(
-      {
-        error:
-          "El curso ya tiene sorteos de capítulos; no se puede cambiar el libro",
-      },
-      { status: 409 },
+      { error: parsed.errors.join(" ") },
+      { status: 400 },
     );
-  }
-
-  if (!materialId) {
-    await prisma.courseReading.deleteMany({ where: { courseId: id } });
-    return NextResponse.json({ ok: true });
-  }
-  const material = await prisma.material.findUnique({
-    where: { id: materialId },
-  });
-  if (!material) {
-    return NextResponse.json({ error: "Libro no encontrado" }, { status: 404 });
   }
   await prisma.courseReading.upsert({
     where: { courseId: id },
-    create: { courseId: id, materialId },
-    update: { materialId },
+    create: { courseId: id, ...parsed.data },
+    update: parsed.data,
   });
   return NextResponse.json({ ok: true });
 }

@@ -1,13 +1,13 @@
 import { courseLabel } from "@/lib/courses";
 import { prisma } from "@/lib/prisma";
-import { LATE_PUBLISH_HOUR } from "./config";
-import { bogotaHour } from "./plazos";
+import { suggestDeadlines, toBogotaLocal } from "./plazos";
 import {
-  activeCandidate,
+  currentCandidate,
+  deadlineFor,
   displayName,
-  type ProcessFull,
-  processInclude,
-  refreshProcess,
+  type ReadingFull,
+  readingInclude,
+  refreshReading,
 } from "./proceso";
 
 // Datos de lecturas para las pantallas. Antes de armarlos se aplican los
@@ -15,75 +15,72 @@ import {
 // día aunque el tick del relé no haya corrido.
 
 async function refreshCourse(courseId: string, now: Date): Promise<void> {
-  const pending = await prisma.chapterProcess.findMany({
-    where: { courseId, status: { in: ["PUBLISHED", "OPEN"] } },
+  const pending = await prisma.reading.findMany({
+    where: { courseId, status: { in: ["ACTIVE", "OPEN"] } },
     select: { id: true },
   });
-  for (const { id } of pending) await refreshProcess(id, now);
+  for (const { id } of pending) await refreshReading(id, now);
 }
 
-async function courseProcesses(courseId: string): Promise<ProcessFull[]> {
-  return prisma.chapterProcess.findMany({
+function courseReadings(courseId: string): Promise<ReadingFull[]> {
+  return prisma.reading.findMany({
     where: { courseId },
-    orderBy: { roundNumber: "asc" },
-    include: processInclude,
+    orderBy: [{ drawAt: "asc" }, { createdAt: "asc" }],
+    include: readingInclude,
   });
 }
 
-function serializeProcess(p: ProcessFull, withEmails: boolean) {
-  const active =
-    p.status === "PUBLISHED" ? activeCandidate(p.candidates) : undefined;
+// Fechas como "AAAA-MM-DDTHH:mm" en hora de Bogotá (para <input datetime-local>).
+function localDates(r: ReadingFull) {
   return {
-    id: p.id,
-    roundNumber: p.roundNumber,
-    status: p.status,
-    publishedAt: p.publishedAt,
-    openUntil: p.openUntil,
-    activeCandidateId: active?.id ?? null,
-    candidates: p.candidates.map((c) => ({
+    drawAt: toBogotaLocal(r.drawAt),
+    winnerDeadline: toBogotaLocal(r.winnerDeadline),
+    eligible1Deadline: toBogotaLocal(r.eligible1Deadline),
+    eligible2Deadline: toBogotaLocal(r.eligible2Deadline),
+    deliveryAt: toBogotaLocal(r.deliveryAt),
+  };
+}
+
+function serializeReading(r: ReadingFull, withEmails: boolean) {
+  const current =
+    r.status === "ACTIVE" ? currentCandidate(r.candidates) : undefined;
+  return {
+    id: r.id,
+    name: r.name,
+    status: r.status,
+    ...localDates(r),
+    guideSubject: r.guideSubject,
+    guideDocUrl: r.guideDocUrl,
+    openUntil: r.openUntil ? toBogotaLocal(r.openUntil) : null,
+    currentCandidateId: current?.id ?? null,
+    candidates: r.candidates.map((c) => ({
       id: c.id,
       studentId: c.studentId,
       name: displayName(c.student),
       ...(withEmails ? { email: c.student.email } : {}),
       position: c.position,
       status: c.status,
-      turnExpiresAt: c.turnExpiresAt,
-      respondedAt: c.respondedAt,
+      deadline: toBogotaLocal(deadlineFor(r, c.position)),
       respondedVia: c.respondedVia,
     })),
-    assignment: p.assignment
-      ? {
-          studentId: p.assignment.studentId,
-          name: displayName(p.assignment.student),
-          acceptedAt: p.assignment.acceptedAt,
-          outcome: p.assignment.outcome,
-        }
+    assignedTo: r.assignedTo
+      ? { id: r.assignedTo.id, name: displayName(r.assignedTo) }
       : null,
+    outcome: r.outcome,
   };
 }
 
-// Vista del administrador para la sección "Lectura" del curso.
+// Vista del administrador: datos del curso, cronograma, pesos, registro y correos.
 export async function adminReadingView(courseId: string, now = new Date()) {
   const course = await prisma.course.findUnique({
     where: { id: courseId },
-    include: {
-      reading: {
-        include: {
-          material: {
-            include: {
-              chapters: { orderBy: [{ order: "asc" }, { startPage: "asc" }] },
-            },
-          },
-        },
-      },
-    },
+    include: { reading: true },
   });
   if (!course) return null;
-
   await refreshCourse(courseId, now);
-  const processes = await courseProcesses(courseId);
 
-  const [students, participants, emails] = await Promise.all([
+  const [readings, students, participants, events, emails] = await Promise.all([
+    courseReadings(courseId),
     prisma.courseEnrollment.findMany({
       where: { courseId, active: true, user: { role: "student" } },
       select: {
@@ -99,32 +96,28 @@ export async function adminReadingView(courseId: string, now = new Date()) {
       },
     }),
     prisma.readingParticipant.findMany({ where: { courseId } }),
+    prisma.readingEvent.findMany({
+      where: { courseId },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      include: { reading: { select: { name: true } } },
+    }),
     prisma.emailOutbox.groupBy({ by: ["status"], _count: true }),
   ]);
   const byUser = new Map(participants.map((x) => [x.userId, x]));
 
   return {
     status: course.status,
-    lateToPublish: bogotaHour(now) >= LATE_PUBLISH_HOUR,
-    material: course.reading
+    settings: course.reading
       ? {
-          id: course.reading.material.id,
-          name: course.reading.material.name,
-          url: course.reading.material.url,
+          bookName: course.reading.bookName,
+          bookUrl: course.reading.bookUrl,
+          passagesUrl: course.reading.passagesUrl,
+          guidelinesUrl: course.reading.guidelinesUrl,
+          groupEmail: course.reading.groupEmail,
         }
       : null,
-    chapters: (course.reading?.material.chapters ?? []).map((ch) => {
-      const rounds = processes.filter((p) => p.chapterId === ch.id);
-      const latest = rounds[rounds.length - 1];
-      return {
-        id: ch.id,
-        name: ch.name,
-        startPage: ch.startPage,
-        endPage: ch.endPage,
-        rounds: rounds.length,
-        process: latest ? serializeProcess(latest, true) : null,
-      };
-    }),
+    readings: readings.map((r) => serializeReading(r, true)),
     participants: students
       .map(({ user }) => {
         const x = byUser.get(user.id);
@@ -135,36 +128,44 @@ export async function adminReadingView(courseId: string, now = new Date()) {
           rejectedCount: x?.rejectedCount ?? 0,
           completedCount: x?.completedCount ?? 0,
           failedCount: x?.failedCount ?? 0,
-          lastParticipationAt: x?.lastParticipationAt ?? null,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name, "es")),
+    events: events.map((e) => ({
+      id: e.id,
+      at: toBogotaLocal(e.createdAt),
+      reading: e.reading?.name ?? null,
+      type: e.type,
+      detail: e.detail,
+      actor: e.actor,
+    })),
     emails: Object.fromEntries(emails.map((e) => [e.status, e._count])),
   };
 }
 
+// Plazos sugeridos para un sorteo (el formulario los propone al elegir la fecha).
+export function suggestedDeadlines(drawAtLocal: Date) {
+  const s = suggestDeadlines(drawAtLocal);
+  return {
+    winnerDeadline: toBogotaLocal(s.winnerDeadline),
+    eligible1Deadline: toBogotaLocal(s.eligible1Deadline),
+    eligible2Deadline: toBogotaLocal(s.eligible2Deadline),
+    deliveryAt: toBogotaLocal(s.deliveryAt),
+  };
+}
+
 // Vista del estudiante (/lecturas): solo sus cursos activos con lectura
-// (RF-ACC-02). Muestra los nombres de las listas publicadas, que también se
-// anuncian por correo al curso, pero nunca correos ni pesos de otros.
+// (RF-ACC-02). Muestra nombres de ganador y elegibles (también se anuncian al
+// curso), nunca correos ni pesos de otros.
 export async function studentReadingsView(userId: string, now = new Date()) {
   const enrollments = await prisma.courseEnrollment.findMany({
     where: { userId, active: true, course: { reading: { isNot: null } } },
     include: {
       course: {
         include: {
+          reading: true,
           subject: { select: { code: true, name: true } },
           period: { select: { name: true } },
-          reading: {
-            include: {
-              material: {
-                include: {
-                  chapters: {
-                    orderBy: [{ order: "asc" }, { startPage: "asc" }],
-                  },
-                },
-              },
-            },
-          },
         },
       },
     },
@@ -174,54 +175,44 @@ export async function studentReadingsView(userId: string, now = new Date()) {
   for (const { course } of enrollments) {
     if (!course.reading) continue;
     await refreshCourse(course.id, now);
-    const processes = (await courseProcesses(course.id)).filter(
-      (p) => p.status !== "DRAFT",
+    const readings = (await courseReadings(course.id)).filter(
+      (r) => r.status !== "CANCELLED",
     );
-
-    const chapters = course.reading.material.chapters.map((ch) => {
-      const rounds = processes.filter((p) => p.chapterId === ch.id);
-      const latest = rounds[rounds.length - 1];
-      const process = latest ? serializeProcess(latest, false) : null;
-      const mine = process?.candidates.find((c) => c.studentId === userId);
-      const canAccept =
-        !!mine &&
-        mine.status === "PENDING" &&
-        process?.activeCandidateId === mine.id;
-      return {
-        id: ch.id,
-        name: ch.name,
-        startPage: ch.startPage,
-        endPage: ch.endPage,
-        process,
-        me: mine
-          ? {
-              position: mine.position,
-              status: mine.status,
-              turnExpiresAt: mine.turnExpiresAt,
-              canAccept,
-              canReject:
-                mine.status === "PENDING" && process?.status === "PUBLISHED",
-            }
-          : null,
-        canTakeOpen:
-          course.status === "ACTIVE" &&
-          process?.status === "OPEN" &&
-          !!process.openUntil &&
-          new Date(process.openUntil) > now,
-        assignedToMe: process?.assignment?.studentId === userId,
-      };
-    });
 
     courses.push({
       id: course.id,
       label: courseLabel(course),
       subject: course.subject.name,
       status: course.status,
-      material: {
-        name: course.reading.material.name,
-        url: course.reading.material.url,
+      book: {
+        name: course.reading.bookName,
+        url: course.reading.bookUrl,
+        passagesUrl: course.reading.passagesUrl,
+        guidelinesUrl: course.reading.guidelinesUrl,
       },
-      chapters,
+      readings: readings.map((r) => {
+        const view = serializeReading(r, false);
+        const mine = view.candidates.find((c) => c.studentId === userId);
+        return {
+          ...view,
+          guideDocUrl: undefined,
+          guideSubject: undefined,
+          me: mine
+            ? {
+                position: mine.position,
+                status: mine.status,
+                deadline: mine.deadline,
+                isTurn: view.currentCandidateId === mine.id,
+              }
+            : null,
+          canTakeOpen:
+            course.status === "ACTIVE" &&
+            r.status === "OPEN" &&
+            !!r.openUntil &&
+            r.openUntil > now,
+          assignedToMe: r.assignedToId === userId,
+        };
+      }),
     });
   }
   return { courses };

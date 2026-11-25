@@ -1,12 +1,24 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import {
+  parseBogotaLocal,
+  suggestDeadlines,
+  toBogotaLocal,
+} from "@/lib/lecturas/plazos";
 import { inputClass, inputStyle, labelClass } from "../../AdminShell";
 import { adminFetch } from "../../adminApi";
 
-type ProcessStatus = "DRAFT" | "PUBLISHED" | "OPEN" | "ASSIGNED" | "CLOSED";
+type Status =
+  | "SCHEDULED"
+  | "ACTIVE"
+  | "OPEN"
+  | "ASSIGNED"
+  | "CLOSED"
+  | "CANCELLED"
+  | "SKIPPED";
 
 interface Candidate {
   id: string;
@@ -14,35 +26,40 @@ interface Candidate {
   email?: string;
   position: number;
   status: "PENDING" | "ACCEPTED" | "REJECTED" | "EXPIRED";
-  turnExpiresAt: string | null;
+  deadline: string;
   respondedVia: string | null;
 }
 
-interface Process {
+interface ReadingRow {
   id: string;
-  roundNumber: number;
-  status: ProcessStatus;
+  name: string;
+  status: Status;
+  drawAt: string;
+  winnerDeadline: string;
+  eligible1Deadline: string;
+  eligible2Deadline: string;
+  deliveryAt: string;
+  guideSubject: string | null;
+  guideDocUrl: string | null;
   openUntil: string | null;
-  activeCandidateId: string | null;
+  currentCandidateId: string | null;
   candidates: Candidate[];
-  assignment: {
-    name: string;
-    outcome: "PENDING" | "COMPLETED" | "FAILED";
-  } | null;
+  assignedTo: { name: string } | null;
+  outcome: "PENDING" | "COMPLETED" | "FAILED" | null;
 }
 
-interface ReadingView {
+interface Settings {
+  bookName: string;
+  bookUrl: string;
+  passagesUrl: string | null;
+  guidelinesUrl: string | null;
+  groupEmail: string | null;
+}
+
+interface View {
   status: "ACTIVE" | "FINALIZED";
-  lateToPublish: boolean;
-  material: { id: string; name: string; url: string } | null;
-  chapters: {
-    id: string;
-    name: string;
-    startPage: number;
-    endPage: number;
-    rounds: number;
-    process: Process | null;
-  }[];
+  settings: Settings | null;
+  readings: ReadingRow[];
   participants: {
     userId: string;
     name: string;
@@ -51,25 +68,25 @@ interface ReadingView {
     completedCount: number;
     failedCount: number;
   }[];
+  events: {
+    id: string;
+    at: string;
+    reading: string | null;
+    type: string;
+    detail: string;
+    actor: string;
+  }[];
   emails: Partial<Record<"PENDING" | "SENDING" | "SENT" | "ERROR", number>>;
 }
 
-const formatBogota = (iso: string) =>
-  new Intl.DateTimeFormat("es-CO", {
-    timeZone: "America/Bogota",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
-
-const PROCESS_LABEL: Record<ProcessStatus, string> = {
-  DRAFT: "Borrador",
-  PUBLISHED: "Publicada",
-  OPEN: "Abierto al curso",
-  ASSIGNED: "Asignado",
-  CLOSED: "Cerrado sin asignar",
+const STATUS_LABEL: Record<Status, string> = {
+  SCHEDULED: "Programada",
+  ACTIVE: "En sorteo",
+  OPEN: "Abierta al curso",
+  ASSIGNED: "Asignada",
+  CLOSED: "Cerrada sin asignar",
+  CANCELLED: "Cancelada",
+  SKIPPED: "No se lanzó",
 };
 
 const CANDIDATE_LABEL: Record<Candidate["status"], string> = {
@@ -79,8 +96,54 @@ const CANDIDATE_LABEL: Record<Candidate["status"], string> = {
   EXPIRED: "venció",
 };
 
-// Lectura del curso (módulo 4.5): libro asignado, sorteo de candidatos por
-// capítulo (generar → publicar), resultado del asignado y pesos.
+const POSITION_LABEL = ["Elegido", "1.er elegible", "2.º elegible"];
+
+// "2026-11-24T23:59" → "lun 24 nov, 11:59 p. m." (hora de Bogotá).
+const fmt = (local: string) => {
+  const d = parseBogotaLocal(local);
+  return d
+    ? new Intl.DateTimeFormat("es-CO", {
+        timeZone: "America/Bogota",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(d)
+    : local;
+};
+
+const EMPTY_SETTINGS = {
+  bookName: "",
+  bookUrl: "",
+  passagesUrl: "",
+  guidelinesUrl: "",
+  groupEmail: "",
+};
+
+const EMPTY_READING = {
+  name: "",
+  drawAt: "",
+  winnerDeadline: "",
+  eligible1Deadline: "",
+  eligible2Deadline: "",
+  deliveryAt: "",
+  guideSubject: "",
+  guideDocUrl: "",
+};
+
+type ReadingForm = typeof EMPTY_READING;
+
+const DATE_FIELDS: [keyof ReadingForm, string][] = [
+  ["drawAt", "Fecha del sorteo"],
+  ["winnerDeadline", "Límite del elegido"],
+  ["eligible1Deadline", "Límite 1.er elegible"],
+  ["eligible2Deadline", "Límite 2.º elegible"],
+  ["deliveryAt", "Entrega de la lectura"],
+];
+
+// Lectura del curso (módulo 4.5): datos del libro, cronograma de sorteos con
+// plazos propios (antes la hoja "Planificación"), pesos y registro de eventos.
 export default function CourseReading({
   courseId,
   readOnly,
@@ -89,96 +152,129 @@ export default function CourseReading({
   readOnly: boolean;
 }) {
   const { toast } = useToast();
-  const [view, setView] = useState<ReadingView | null>(null);
-  const [books, setBooks] = useState<{ id: string; name: string }[]>([]);
-  const [bookId, setBookId] = useState("");
+  const [view, setView] = useState<View | null>(null);
+  const [settings, setSettings] = useState(EMPTY_SETTINGS);
+  const [form, setForm] = useState<ReadingForm | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [showWeights, setShowWeights] = useState(false);
+  const [panel, setPanel] = useState<"none" | "weights" | "events">("none");
 
   const base = `/api/admin/courses/${courseId}/reading`;
 
   const load = useCallback(async () => {
-    const [r, b] = await Promise.all([
-      adminFetch<ReadingView>(base),
-      adminFetch<{ materials: { id: string; name: string }[] }>(
-        "/api/admin/materials",
-      ),
-    ]);
-    if (r.ok) {
-      setView(r.data);
-      setBookId(r.data.material?.id ?? "");
-    } else toast(r.data.error || "Error al cargar la lectura", "error");
-    if (b.ok) setBooks(b.data.materials);
+    const { ok, data } = await adminFetch<View>(base);
+    if (!ok) {
+      toast(data.error || "Error al cargar la lectura", "error");
+      return;
+    }
+    setView(data);
+    setSettings(
+      data.settings
+        ? {
+            bookName: data.settings.bookName,
+            bookUrl: data.settings.bookUrl,
+            passagesUrl: data.settings.passagesUrl ?? "",
+            guidelinesUrl: data.settings.guidelinesUrl ?? "",
+            groupEmail: data.settings.groupEmail ?? "",
+          }
+        : EMPTY_SETTINGS,
+    );
   }, [base, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const run = async (
+  const call = async (
     key: string,
     url: string,
     init: RequestInit,
     done: string,
-  ) => {
+  ): Promise<boolean> => {
     setBusy(key);
     const { ok, data } = await adminFetch(url, init);
     setBusy(null);
     if (!ok) {
       toast(data.error || "No se pudo completar la acción", "error");
-      return;
+      return false;
     }
     toast(done, "success");
+    for (const w of data.warnings ?? []) toast(w, "warning");
     load();
+    return true;
   };
 
-  const saveBook = () =>
-    run(
-      "book",
+  const saveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    call(
+      "settings",
       base,
-      { method: "PUT", body: JSON.stringify({ materialId: bookId || null }) },
-      bookId ? "Libro asignado al curso" : "Libro quitado del curso",
+      { method: "PUT", body: JSON.stringify(settings) },
+      "Datos de lectura guardados",
     );
+  };
 
-  const generate = (chapterId: string) =>
-    run(
-      chapterId,
-      `${base}/processes`,
-      { method: "POST", body: JSON.stringify({ chapterId }) },
-      "Lista generada (borrador)",
+  // Al elegir la fecha del sorteo se proponen los plazos de Planificación
+  // (23:59, 12:00 del día siguiente, 18:00, entrega a los 6 días).
+  const setDrawAt = (value: string) => {
+    if (!form) return;
+    const draw = parseBogotaLocal(value);
+    const next = { ...form, drawAt: value };
+    if (draw) {
+      const s = suggestDeadlines(draw);
+      for (const k of [
+        "winnerDeadline",
+        "eligible1Deadline",
+        "eligible2Deadline",
+        "deliveryAt",
+      ] as const) {
+        if (!form[k] || !editingId) next[k] = toBogotaLocal(s[k]);
+      }
+    }
+    setForm(next);
+  };
+
+  const saveReading = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    const ok = await call(
+      "reading",
+      editingId ? `${base}/readings/${editingId}` : `${base}/readings`,
+      { method: editingId ? "PUT" : "POST", body: JSON.stringify(form) },
+      editingId ? "Lectura actualizada" : "Lectura programada",
     );
+    if (ok) {
+      setForm(null);
+      setEditingId(null);
+    }
+  };
 
-  const act = (p: Process, action: string, done: string) => {
-    if (
-      action === "publish" &&
-      view?.lateToPublish &&
-      !window.confirm(
-        "Son más de las 8:00 p. m.: el primer candidato tendrá muy poco plazo (hasta las 11:59 p. m.). ¿Publicar de todas formas?",
-      )
-    ) {
-      return;
-    }
-    if (
-      action === "failed" &&
-      !window.confirm(
-        "Se registrará que el estudiante no cumplió: su peso baja ×0,5 y podrás abrir una nueva ronda. ¿Continuar?",
-      )
-    ) {
-      return;
-    }
-    run(
-      p.id,
-      `${base}/processes/${p.id}`,
-      { method: "PUT", body: JSON.stringify({ action }) },
+  const act = (
+    r: ReadingRow,
+    action: string,
+    done: string,
+    confirm?: string,
+  ) => {
+    if (confirm && !window.confirm(confirm)) return;
+    call(
+      r.id,
+      `${base}/readings/${r.id}/actions`,
+      { method: "POST", body: JSON.stringify({ action }) },
       done,
     );
   };
 
+  const remove = (r: ReadingRow) => {
+    if (!window.confirm(`¿Quitar «${r.name}» del cronograma?`)) return;
+    call(
+      r.id,
+      `${base}/readings/${r.id}`,
+      { method: "DELETE" },
+      "Lectura eliminada",
+    );
+  };
+
   if (!view) return null;
-  const canDraw = (p: Process | null) =>
-    !p ||
-    p.status === "CLOSED" ||
-    (p.status === "ASSIGNED" && p.assignment?.outcome === "FAILED");
 
   return (
     <section className="card p-5 mb-6" aria-labelledby="reading-heading">
@@ -190,226 +286,471 @@ export default function CourseReading({
         Lectura
       </h2>
       <p className="text-xs mb-4" style={{ color: "var(--color-text-muted)" }}>
-        Cada capítulo se sortea entre los estudiantes activos: se genera la
-        lista, se revisa y se publica. Al publicar empiezan los plazos (1.º
-        hasta las 11:59 p. m. del día, 2.º hasta el mediodía siguiente, 3.º
-        hasta las 6:00 p. m. de ese día) y se avisa al curso por la plataforma y
-        por correo.
+        Cada lectura del cronograma se sortea sola en su fecha: se elige un
+        ganador y dos elegibles por peso, cada uno con su plazo. Si nadie
+        acepta, se abre al curso hasta el inicio del siguiente sorteo. Máximo 2
+        sorteos activos a la vez.
       </p>
 
-      <div className="flex items-end gap-2 flex-wrap mb-5">
-        <div className="min-w-[16rem] flex-1 max-w-md">
-          <label htmlFor="reading-book" className={labelClass}>
+      {/* Datos del curso */}
+      <form
+        onSubmit={saveSettings}
+        className="grid gap-3 sm:grid-cols-2 mb-6 p-4 border rounded-lg"
+        style={{ borderColor: "var(--color-border)" }}
+      >
+        <div>
+          <label htmlFor="rs-book" className={labelClass}>
             Libro del curso
           </label>
-          <select
-            id="reading-book"
+          <input
+            id="rs-book"
+            required
+            disabled={readOnly}
             className={inputClass}
             style={inputStyle}
-            value={bookId}
-            disabled={readOnly}
-            onChange={(e) => setBookId(e.target.value)}
-          >
-            <option value="">— Sin libro —</option>
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+            value={settings.bookName}
+            onChange={(e) =>
+              setSettings({ ...settings, bookName: e.target.value })
+            }
+          />
         </div>
-        {!readOnly && bookId !== (view.material?.id ?? "") && (
+        <div>
+          <label htmlFor="rs-book-url" className={labelClass}>
+            Enlace al PDF del libro
+          </label>
+          <input
+            id="rs-book-url"
+            required
+            disabled={readOnly}
+            className={inputClass}
+            style={inputStyle}
+            placeholder="https://..."
+            value={settings.bookUrl}
+            onChange={(e) =>
+              setSettings({ ...settings, bookUrl: e.target.value })
+            }
+          />
+        </div>
+        <div>
+          <label htmlFor="rs-passages" className={labelClass}>
+            Archivo de pasajes
+          </label>
+          <input
+            id="rs-passages"
+            disabled={readOnly}
+            className={inputClass}
+            style={inputStyle}
+            placeholder="https://drive.google.com/..."
+            value={settings.passagesUrl}
+            onChange={(e) =>
+              setSettings({ ...settings, passagesUrl: e.target.value })
+            }
+          />
+        </div>
+        <div>
+          <label htmlFor="rs-guidelines" className={labelClass}>
+            Lineamientos operativos
+          </label>
+          <input
+            id="rs-guidelines"
+            disabled={readOnly}
+            className={inputClass}
+            style={inputStyle}
+            placeholder="https://drive.google.com/..."
+            value={settings.guidelinesUrl}
+            onChange={(e) =>
+              setSettings({ ...settings, guidelinesUrl: e.target.value })
+            }
+          />
+        </div>
+        <div>
+          <label htmlFor="rs-group" className={labelClass}>
+            Correo del grupo (lista del curso)
+          </label>
+          <input
+            id="rs-group"
+            type="email"
+            disabled={readOnly}
+            className={inputClass}
+            style={inputStyle}
+            placeholder="Sin lista: copia oculta a cada estudiante"
+            value={settings.groupEmail}
+            onChange={(e) =>
+              setSettings({ ...settings, groupEmail: e.target.value })
+            }
+          />
+        </div>
+        {!readOnly && (
+          <div className="flex items-end gap-2">
+            <button
+              type="submit"
+              disabled={busy === "settings"}
+              className="btn btn-primary text-sm disabled:opacity-50"
+            >
+              Guardar datos
+            </button>
+            {view.settings && (
+              <a
+                href={view.settings.bookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost text-sm"
+              >
+                <ExternalLink className="w-4 h-4" /> Abrir libro
+              </a>
+            )}
+          </div>
+        )}
+      </form>
+
+      {/* Cronograma */}
+      <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <h3
+          className="text-base font-semibold"
+          style={{ color: "var(--color-text-dark)" }}
+        >
+          Cronograma de sorteos
+        </h3>
+        {!readOnly && !form && (
           <button
             type="button"
-            className="btn btn-primary text-sm disabled:opacity-50"
-            disabled={busy === "book"}
-            onClick={saveBook}
+            className="btn btn-primary text-sm"
+            onClick={() => {
+              setEditingId(null);
+              setForm(EMPTY_READING);
+            }}
           >
-            Guardar libro
+            <Plus className="w-4 h-4" /> Nueva lectura
           </button>
-        )}
-        {view.material && (
-          <a
-            href={view.material.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost text-sm"
-          >
-            <ExternalLink className="w-4 h-4" /> Abrir libro
-          </a>
         )}
       </div>
 
-      {view.material && view.chapters.length === 0 && (
-        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-          El libro no tiene capítulos. Agrégalos en la pestaña Libros.
-        </p>
+      {form && (
+        <form
+          onSubmit={saveReading}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-4 p-4 border rounded-lg"
+          style={{
+            borderColor: "var(--color-accent)",
+            background: "var(--color-accent-soft)",
+          }}
+        >
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label htmlFor="rd-name" className={labelClass}>
+              Nombre de la lectura
+            </label>
+            <input
+              id="rd-name"
+              required
+              className={inputClass}
+              style={inputStyle}
+              placeholder="Vigésima sexta lectura"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+          {DATE_FIELDS.map(([key, label]) => (
+            <div key={key}>
+              <label htmlFor={`rd-${key}`} className={labelClass}>
+                {label}
+              </label>
+              <input
+                id={`rd-${key}`}
+                type="datetime-local"
+                required
+                className={inputClass}
+                style={inputStyle}
+                value={form[key]}
+                onChange={(e) =>
+                  key === "drawAt"
+                    ? setDrawAt(e.target.value)
+                    : setForm({ ...form, [key]: e.target.value })
+                }
+              />
+            </div>
+          ))}
+          <div>
+            <label htmlFor="rd-subject" className={labelClass}>
+              Asunto del correo guía
+            </label>
+            <input
+              id="rd-subject"
+              className={inputClass}
+              style={inputStyle}
+              value={form.guideSubject}
+              onChange={(e) =>
+                setForm({ ...form, guideSubject: e.target.value })
+              }
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="rd-doc" className={labelClass}>
+              Correo guía (archivo de Google Drive)
+            </label>
+            <input
+              id="rd-doc"
+              className={inputClass}
+              style={inputStyle}
+              placeholder="https://drive.google.com/file/d/…"
+              value={form.guideDocUrl}
+              onChange={(e) =>
+                setForm({ ...form, guideDocUrl: e.target.value })
+              }
+            />
+          </div>
+          <p
+            className="text-xs sm:col-span-2 lg:col-span-3"
+            style={{ color: "var(--color-text-medium)" }}
+          >
+            Horas de Bogotá. Orden obligatorio: sorteo &lt; límite del elegido
+            &lt; 1.er elegible &lt; 2.º elegible &lt; entrega. Al elegir la
+            fecha del sorteo se proponen 11:59 p. m., 12:00 m. y 6:00 p. m. del
+            día siguiente y entrega a los 6 días.
+          </p>
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
+            <button
+              type="submit"
+              disabled={busy === "reading"}
+              className="btn btn-primary text-sm disabled:opacity-50"
+            >
+              {editingId ? "Guardar cambios" : "Programar lectura"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-sm"
+              onClick={() => {
+                setForm(null);
+                setEditingId(null);
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
       )}
 
-      {view.chapters.length > 0 && (
+      {view.readings.length === 0 ? (
+        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
+          Aún no hay lecturas programadas.
+        </p>
+      ) : (
         <ul className="space-y-3">
-          {view.chapters.map((ch) => {
-            const p = ch.process;
-            return (
-              <li
-                key={ch.id}
-                className="border rounded-lg p-3"
-                style={{ borderColor: "var(--color-border)" }}
-              >
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div>
-                    <p
-                      className="text-sm font-medium"
-                      style={{ color: "var(--color-text-dark)" }}
-                    >
-                      {ch.name}{" "}
-                      <span
-                        className="text-xs"
-                        style={{ color: "var(--color-text-muted)" }}
-                      >
-                        pp. {ch.startPage}–{ch.endPage}
-                        {ch.rounds > 1 && ` · ronda ${p?.roundNumber}`}
-                      </span>
-                    </p>
-                    <p
-                      className="text-xs"
-                      style={{ color: "var(--color-text-medium)" }}
-                    >
-                      {p ? PROCESS_LABEL[p.status] : "Sin sortear"}
-                      {p?.status === "OPEN" &&
-                        p.openUntil &&
-                        ` hasta ${formatBogota(p.openUntil)}`}
-                      {p?.assignment &&
-                        ` · ${p.assignment.name}${
-                          p.assignment.outcome === "COMPLETED"
-                            ? " (cumplió)"
-                            : p.assignment.outcome === "FAILED"
-                              ? " (no cumplió)"
-                              : ""
-                        }`}
-                    </p>
-                  </div>
-                  {!readOnly && (
-                    <div className="flex gap-2 flex-wrap">
-                      {canDraw(p) && (
+          {view.readings.map((r) => (
+            <li
+              key={r.id}
+              className="border rounded-lg p-3"
+              style={{ borderColor: "var(--color-border)" }}
+            >
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="min-w-0">
+                  <p
+                    className="text-sm font-medium"
+                    style={{ color: "var(--color-text-dark)" }}
+                  >
+                    {r.name}
+                  </p>
+                  <p
+                    className="text-xs"
+                    style={{ color: "var(--color-text-medium)" }}
+                  >
+                    {STATUS_LABEL[r.status]}
+                    {r.status === "OPEN" &&
+                      r.openUntil &&
+                      ` hasta ${fmt(r.openUntil)}`}
+                    {r.assignedTo &&
+                      ` · ${r.assignedTo.name}${
+                        r.outcome === "COMPLETED"
+                          ? " (cumplió)"
+                          : r.outcome === "FAILED"
+                            ? " (no cumplió)"
+                            : ""
+                      }`}
+                  </p>
+                  <p
+                    className="text-xs mt-1"
+                    style={{ color: "var(--color-text-muted)" }}
+                  >
+                    Sorteo {fmt(r.drawAt)} · Entrega {fmt(r.deliveryAt)}
+                    {!r.guideDocUrl && " · sin correo guía"}
+                  </p>
+                </div>
+                {!readOnly && (
+                  <div className="flex gap-2 flex-wrap">
+                    {r.status === "SCHEDULED" && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-xs"
+                          aria-label={`Editar ${r.name}`}
+                          onClick={() => {
+                            setEditingId(r.id);
+                            setForm({
+                              name: r.name,
+                              drawAt: r.drawAt,
+                              winnerDeadline: r.winnerDeadline,
+                              eligible1Deadline: r.eligible1Deadline,
+                              eligible2Deadline: r.eligible2Deadline,
+                              deliveryAt: r.deliveryAt,
+                              guideSubject: r.guideSubject ?? "",
+                              guideDocUrl: r.guideDocUrl ?? "",
+                            });
+                          }}
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Editar
+                        </button>
                         <button
                           type="button"
                           className="btn btn-primary text-xs disabled:opacity-50"
-                          disabled={busy === ch.id}
-                          onClick={() => generate(ch.id)}
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            act(
+                              r,
+                              "launch",
+                              "Sorteo ejecutado",
+                              `¿Sortear «${r.name}» ahora con sus plazos?`,
+                            )
+                          }
                         >
-                          {p ? "Nueva ronda" : "Generar lista"}
+                          Sortear ahora
+                        </button>
+                      </>
+                    )}
+                    {r.status === "ACTIVE" && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost text-xs disabled:opacity-50"
+                        disabled={busy === r.id}
+                        onClick={() =>
+                          act(
+                            r,
+                            "open",
+                            "Lectura abierta al curso",
+                            "¿Abrir la lectura a todo el curso sin esperar las ventanas?",
+                          )
+                        }
+                      >
+                        Abrir al curso
+                      </button>
+                    )}
+                    {["ACTIVE", "OPEN"].includes(r.status) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost text-xs disabled:opacity-50"
+                        disabled={busy === r.id}
+                        onClick={() =>
+                          act(
+                            r,
+                            "cancel",
+                            "Lectura cancelada",
+                            `¿Cancelar «${r.name}»?`,
+                          )
+                        }
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                    {r.status === "ASSIGNED" && r.outcome === "PENDING" && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-xs disabled:opacity-50"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            act(r, "completed", "Registrado: cumplió")
+                          }
+                        >
+                          Cumplió
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-xs disabled:opacity-50"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            act(
+                              r,
+                              "failed",
+                              "Registrado: no cumplió",
+                              "Su peso en los sorteos bajará ×0,5. ¿Continuar?",
+                            )
+                          }
+                        >
+                          No cumplió
+                        </button>
+                      </>
+                    )}
+                    {["SCHEDULED", "CANCELLED", "SKIPPED"].includes(r.status) &&
+                      r.candidates.length === 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-xs disabled:opacity-50"
+                          disabled={busy === r.id}
+                          onClick={() => remove(r)}
+                        >
+                          Eliminar
                         </button>
                       )}
-                      {p?.status === "DRAFT" && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-primary text-xs disabled:opacity-50"
-                            disabled={busy === p.id}
-                            onClick={() => act(p, "publish", "Lista publicada")}
-                          >
-                            Publicar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost text-xs disabled:opacity-50"
-                            disabled={busy === p.id}
-                            onClick={() =>
-                              act(p, "regenerate", "Lista sorteada de nuevo")
-                            }
-                          >
-                            Volver a sortear
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost text-xs disabled:opacity-50"
-                            disabled={busy === p.id}
-                            onClick={() =>
-                              act(p, "discard", "Borrador descartado")
-                            }
-                          >
-                            Descartar
-                          </button>
-                        </>
-                      )}
-                      {p?.assignment?.outcome === "PENDING" && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-ghost text-xs disabled:opacity-50"
-                            disabled={busy === p.id}
-                            onClick={() =>
-                              act(p, "completed", "Registrado: cumplió")
-                            }
-                          >
-                            Cumplió
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost text-xs disabled:opacity-50"
-                            disabled={busy === p.id}
-                            onClick={() =>
-                              act(p, "failed", "Registrado: no cumplió")
-                            }
-                          >
-                            No cumplió
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
+              </div>
 
-                {p && p.candidates.length > 0 && (
+              {r.status === "SCHEDULED" ? (
+                <p
+                  className="text-xs mt-2"
+                  style={{ color: "var(--color-text-medium)" }}
+                >
+                  Plazos: elegido {fmt(r.winnerDeadline)} · 1.er elegible{" "}
+                  {fmt(r.eligible1Deadline)} · 2.º elegible{" "}
+                  {fmt(r.eligible2Deadline)}
+                </p>
+              ) : (
+                r.candidates.length > 0 && (
                   <ol className="mt-2 space-y-1">
-                    {p.candidates.map((c) => (
-                      <li
-                        key={c.id}
-                        className="text-xs flex flex-wrap gap-x-2"
-                        style={{
-                          color:
-                            c.id === p.activeCandidateId
+                    {r.candidates.map((c) => {
+                      const current = c.id === r.currentCandidateId;
+                      return (
+                        <li
+                          key={c.id}
+                          className="text-xs"
+                          style={{
+                            color: current
                               ? "var(--color-accent)"
                               : "var(--color-text-medium)",
-                          fontWeight: c.id === p.activeCandidateId ? 600 : 400,
-                        }}
-                      >
-                        <span>
-                          {c.position}. {c.name}
-                        </span>
-                        {p.status !== "DRAFT" && (
-                          <span>
-                            ·{" "}
-                            {c.status === "PENDING" && p.status !== "PUBLISHED"
-                              ? "sin turno"
-                              : CANDIDATE_LABEL[c.status]}
-                            {c.id === p.activeCandidateId && " (turno vigente)"}
-                            {c.turnExpiresAt &&
-                              (c.status !== "PENDING" ||
-                                p.status === "PUBLISHED") &&
-                              ` · plazo ${formatBogota(c.turnExpiresAt)}`}
-                            {c.respondedVia === "link" && " · por correo"}
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                            fontWeight: current ? 600 : 400,
+                          }}
+                        >
+                          {POSITION_LABEL[c.position - 1]}: {c.name} ·{" "}
+                          {c.status === "PENDING" && r.status !== "ACTIVE"
+                            ? "sin turno"
+                            : CANDIDATE_LABEL[c.status]}
+                          {current && " (turno vigente)"} · plazo{" "}
+                          {fmt(c.deadline)}
+                          {c.respondedVia === "link" && " · por correo"}
+                        </li>
+                      );
+                    })}
                   </ol>
-                )}
-              </li>
-            );
-          })}
+                )
+              )}
+            </li>
+          ))}
         </ul>
       )}
 
-      <div className="mt-5 flex items-center gap-3 flex-wrap text-xs">
+      <div className="mt-5 flex items-center gap-2 flex-wrap text-xs">
         <button
           type="button"
           className="btn btn-ghost text-xs"
-          onClick={() => setShowWeights((v) => !v)}
-          aria-expanded={showWeights}
+          aria-expanded={panel === "weights"}
+          onClick={() => setPanel(panel === "weights" ? "none" : "weights")}
         >
-          {showWeights ? "Ocultar pesos" : "Ver pesos y faltas"}
+          Pesos y faltas
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost text-xs"
+          aria-expanded={panel === "events"}
+          onClick={() => setPanel(panel === "events" ? "none" : "events")}
+        >
+          Registro de eventos
         </button>
         <span style={{ color: "var(--color-text-muted)" }}>
           Correos: {(view.emails.PENDING ?? 0) + (view.emails.SENDING ?? 0)} por
@@ -423,7 +764,7 @@ export default function CourseReading({
         </span>
       </div>
 
-      {showWeights && (
+      {panel === "weights" && (
         <div className="overflow-x-auto mt-3">
           <table className="w-full text-sm">
             <thead>
@@ -461,11 +802,35 @@ export default function CourseReading({
             className="text-xs mt-2"
             style={{ color: "var(--color-text-muted)" }}
           >
-            Un peso menor reduce la probabilidad de salir primero dentro del
-            ciclo: rechazar o dejar vencer ×0,5, aceptar ×0,7, no cumplir ×0,5;
-            se recupera ×1,1 por día tras 3 semanas sin participar.
+            Mayor peso = más probabilidad de salir. Rechazar o dejar vencer
+            ×0,5, aceptar ×0,7, no cumplir ×0,5; se recupera ×1,1 por día tras 3
+            semanas sin participar (mínimo 0,1).
           </p>
         </div>
+      )}
+
+      {panel === "events" && (
+        <ul className="mt-3 space-y-1 max-h-80 overflow-y-auto text-xs">
+          {view.events.length === 0 ? (
+            <li style={{ color: "var(--color-text-muted)" }}>Sin eventos.</li>
+          ) : (
+            view.events.map((e) => (
+              <li key={e.id} style={{ color: "var(--color-text-dark)" }}>
+                <span style={{ color: "var(--color-text-muted)" }}>
+                  {fmt(e.at)}
+                </span>{" "}
+                [{e.type}] {e.reading && <strong>{e.reading}: </strong>}
+                {e.detail}
+                {e.actor !== "sistema" && (
+                  <span style={{ color: "var(--color-text-muted)" }}>
+                    {" "}
+                    — {e.actor}
+                  </span>
+                )}
+              </li>
+            ))
+          )}
+        </ul>
       )}
     </section>
   );

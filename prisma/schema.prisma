@@ -25,8 +25,8 @@ model User {
   enrollments CourseEnrollment[]
 
   // Módulo 4.5 (lecturas)
-  chapterCandidacies  ChapterCandidate[]
-  chapterAssignments  ChapterAssignment[]
+  readingCandidacies  ReadingCandidate[]
+  readingsAssigned    Reading[]
   readingParticipants ReadingParticipant[]
   notifications       Notification[]
 
@@ -154,8 +154,9 @@ model Course {
 
   // Módulo 4.5 (lecturas)
   reading             CourseReading?
-  chapterProcesses    ChapterProcess[]
+  readings            Reading[]
   readingParticipants ReadingParticipant[]
+  readingEvents       ReadingEvent[]
 
   @@unique([subjectId, periodId, group])
   @@index([subjectId])
@@ -198,13 +199,18 @@ model CourseTopic {
 }
 
 // ─── Módulo 4.5: lecturas ────────────────────────────────────────────────────
+// Reemplaza al sistema de Apps Script (aut-sorteo-lecturas): cronograma de
+// lecturas por curso, sorteo ponderado de ganador y dos elegibles, turnos con
+// plazos propios, apertura al curso y correos (relé de Apps Script).
 
-enum ChapterProcessStatus {
-  DRAFT // lista generada, sin publicar (RF-LEC-07)
-  PUBLISHED // lista publicada; los candidatos tienen turno
-  OPEN // vacante: abierto 24 h a todo el curso (RF-LEC-06)
+enum ReadingStatus {
+  SCHEDULED // programada en el cronograma
+  ACTIVE // sorteada: ganador o elegibles con turno
+  OPEN // venció el 2.º elegible: abierta a todo el curso
   ASSIGNED
-  CLOSED // vencida la apertura sin que nadie lo tomara
+  CLOSED // la fase abierta terminó sin que nadie la tomara
+  CANCELLED
+  SKIPPED // no se lanzó: todas sus ventanas ya habían vencido
 }
 
 enum CandidateStatus {
@@ -227,109 +233,96 @@ enum EmailStatus {
   ERROR
 }
 
-// Libro de la biblioteca digital. Versión mínima (solo nombre y enlace); el
-// módulo 4.2 la ampliará con autor, categoría y archivo.
-model Material {
-  id        String   @id @default(cuid())
-  name      String
-  url       String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  chapters       Chapter[]
-  courseReadings CourseReading[]
-}
-
-// Capítulo de un libro; se reutiliza en todos los cursos (RF-LEC-02).
-model Chapter {
-  id         String @id @default(cuid())
-  materialId String
-  name       String
-  startPage  Int
-  endPage    Int
-  order      Int    @default(0)
-
-  material  Material         @relation(fields: [materialId], references: [id], onDelete: Cascade)
-  processes ChapterProcess[]
-
-  @@unique([materialId, name])
-  @@index([materialId])
-}
-
-// Lectura asignada a un curso: una por curso (RF-LEC-01).
+// Datos de lectura del curso: un libro por curso, el archivo de pasajes, los
+// lineamientos y la lista de correo del grupo (antes CORREO_GRUPO).
 model CourseReading {
-  id         String   @id @default(cuid())
-  courseId   String   @unique
-  materialId String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id            String   @id @default(cuid())
+  courseId      String   @unique
+  bookName      String
+  bookUrl       String
+  passagesUrl   String?
+  guidelinesUrl String?
+  groupEmail    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
-
-  @@index([materialId])
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 }
 
-// Sorteo de un capítulo en un curso. Si queda cerrado o el asignado no cumple,
-// se puede abrir otra ronda del mismo capítulo.
-model ChapterProcess {
-  id          String               @id @default(cuid())
-  chapterId   String
-  courseId    String
-  roundNumber Int                  @default(1)
-  status      ChapterProcessStatus @default(DRAFT)
-  publishedAt DateTime?
-  openUntil   DateTime?
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+// Una lectura del cronograma = un sorteo (antes una fila de "Planificación"
+// y su fila en "Sorteos"). Plazos propios, editables mientras esté programada.
+model Reading {
+  id                String             @id @default(cuid())
+  courseId          String
+  name              String
+  drawAt            DateTime
+  winnerDeadline    DateTime
+  eligible1Deadline DateTime
+  eligible2Deadline DateTime
+  deliveryAt        DateTime // fecha límite de entrega de la lectura
+  guideSubject      String?
+  guideDocUrl       String? // archivo de Drive con el correo guía
+  status            ReadingStatus      @default(SCHEDULED)
+  launchedAt        DateTime?
+  openedAt          DateTime?
+  openUntil         DateTime?
+  closedAt          DateTime?
+  assignedToId      String?
+  assignedAt        DateTime?
+  outcome           AssignmentOutcome?
+  outcomeAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  chapter    Chapter            @relation(fields: [chapterId], references: [id], onDelete: Restrict)
   course     Course             @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  candidates ChapterCandidate[]
-  assignment ChapterAssignment?
+  assignedTo User?              @relation(fields: [assignedToId], references: [id], onDelete: Restrict)
+  candidates ReadingCandidate[]
+  events     ReadingEvent[]
 
-  @@unique([chapterId, courseId, roundNumber])
   @@index([courseId, status])
+  @@index([status, drawAt])
 }
 
-// Candidato de la lista (posiciones 1 a 3). El plazo de cada posición se fija
-// al publicar y no se mueve aunque el turno llegue antes (RF-LEC-08).
-model ChapterCandidate {
-  id            String          @id @default(cuid())
-  processId     String
-  studentId     String
-  position      Int
-  status        CandidateStatus @default(PENDING)
-  turnExpiresAt DateTime?
-  respondedAt   DateTime?
-  respondedVia  String? // "session" | "link" | "system"
+// Ganador (posición 1) y elegibles (2 y 3). El plazo de cada posición está en
+// la lectura. notifiedAt: cuándo se le avisó que tiene el turno.
+model ReadingCandidate {
+  id           String          @id @default(cuid())
+  readingId    String
+  studentId    String
+  position     Int
+  status       CandidateStatus @default(PENDING)
+  notifiedAt   DateTime?
+  respondedAt  DateTime?
+  respondedVia String? // "session" | "link" | "system"
 
-  process ChapterProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
-  student User           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  reading Reading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  student User    @relation(fields: [studentId], references: [id], onDelete: Restrict)
 
-  @@unique([processId, position])
-  @@unique([processId, studentId])
+  @@unique([readingId, position])
+  @@unique([readingId, studentId])
   @@index([studentId])
 }
 
-// Asignación del capítulo. processId único: un solo ganador aunque dos
-// estudiantes acepten a la vez en la fase abierta.
-model ChapterAssignment {
-  id         String            @id @default(cuid())
-  processId  String            @unique
-  studentId  String
-  acceptedAt DateTime          @default(now())
-  outcome    AssignmentOutcome @default(PENDING)
-  outcomeAt  DateTime?
+// Registro de eventos (antes la hoja "Log"): sorteos, respuestas, incluidas
+// las ignoradas, escalamientos, correos y errores.
+model ReadingEvent {
+  id        String   @id @default(cuid())
+  courseId  String
+  readingId String?
+  type      String
+  detail    String   @db.Text
+  actor     String
+  createdAt DateTime @default(now())
 
-  process ChapterProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
-  student User           @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  reading Reading? @relation(fields: [readingId], references: [id], onDelete: Cascade)
 
-  @@index([studentId])
+  @@index([courseId, createdAt])
+  @@index([readingId])
 }
 
-// Peso del estudiante en los sorteos de un curso (penalizaciones del sistema
-// anterior en Apps Script). Se crea al primer sorteo del curso.
+// Peso del estudiante en los sorteos de un curso (antes columnas de la hoja
+// "Estudiantes"). Se crea al primer sorteo del curso.
 model ReadingParticipant {
   id                  String    @id @default(cuid())
   courseId            String
@@ -351,7 +344,7 @@ model ReadingParticipant {
 model Notification {
   id        String    @id @default(cuid())
   userId    String
-  type      String // READING_LIST | READING_TURN | READING_OPEN | READING_ASSIGNED
+  type      String // READING_DRAW | READING_TURN | READING_OPEN | READING_ASSIGNED
   title     String
   body      String    @db.Text
   link      String?
@@ -363,13 +356,15 @@ model Notification {
   @@index([userId, readAt])
 }
 
-// Cola de correos ya renderizados. Los envía el relé de Apps Script.
+// Cola de correos que envía el relé de Apps Script. Con docUrl, el cuerpo es
+// el archivo de Drive (correo guía) y el relé lo lee al enviar.
 model EmailOutbox {
   id         String      @id @default(cuid())
   to         String
   bcc        String?     @db.Text
   subject    String
   html       String      @db.Text
+  docUrl     String?
   status     EmailStatus @default(PENDING)
   attempts   Int         @default(0)
   leaseUntil DateTime?

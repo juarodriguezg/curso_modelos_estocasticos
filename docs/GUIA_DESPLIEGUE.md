@@ -222,7 +222,7 @@ Responde `{"finalized":[...]}` con los cursos que finalizó; una lista vacía si
 
 ### 8.1 Relé de lecturas (Apps Script)
 
-El módulo de lecturas necesita un reloj de minutos, que el cron de Vercel Hobby no garantiza, y un remitente de correo. Ambos los pone un proyecto pequeño de Google Apps Script, `scripts/relay-lecturas/`: cada 5 minutos llama a `POST /api/cron/lecturas/tick`, envía con Gmail los correos que la página le entrega y los confirma en `/api/cron/lecturas/ack`.
+El módulo de lecturas necesita un reloj de minutos, que el cron de Vercel Hobby no garantiza, y un remitente de correo. Ambos los pone un proyecto pequeño de Google Apps Script, `scripts/relay-lecturas/`: cada 5 minutos llama a `POST /api/cron/lecturas/tick` (que aplica vencimientos y **lanza los sorteos programados** del cronograma), envía con Gmail los correos que la página le entrega y los confirma en `/api/cron/lecturas/ack`. Los correos guía los lee de Drive, así que la cuenta del relé debe tener acceso de lectura a esos archivos.
 
 Instalación: sigue `scripts/relay-lecturas/README.md`, con la cuenta institucional que debe aparecer como remitente. Necesita `APP_URL` y `RELAY_SECRET` (el mismo valor que en Vercel) en las propiedades del script.
 
@@ -232,7 +232,7 @@ Para probarlo a mano:
 curl -X POST -H "Authorization: Bearer VALOR_DE_RELAY_SECRET" https://TU_DOMINIO/api/cron/lecturas/tick
 ```
 
-Responde `{"advanced":…,"recovered":…,"purged":…,"emails":[…]}`. **Ojo:** los correos que devuelve quedan reservados 10 minutos; si no los envías, vuelven a la cola después.
+Responde `{"advanced":…,"launched":…,"recovered":…,"purged":…,"emails":[…]}`. **Ojo:** los correos que devuelve quedan reservados 10 minutos; si no los envías, vuelven a la cola después.
 
 Si el relé se detiene, las reglas de turnos se siguen cumpliendo (se aplican al abrir la página), pero los avisos por correo se retrasan. El panel del curso (sección **Lectura**) muestra cuántos correos están por enviar y cuántos fallaron.
 

@@ -3,7 +3,7 @@
 **Proyecto:** Curso de Modelos Estocásticos y Simulación en Computación y Comunicaciones  
 **Documento base:** `docs/REQUISITOS.md`  
 **Versión:** 1.1  
-**Estado:** Propuesta de modelo de datos. Implementadas: `Subject` (módulo 4.1); `AcademicPeriod`, `Course`, `CourseEnrollment`, `CourseTopic` (módulo 4.3); `Material` (mínimo), `Chapter`, `CourseReading`, `ChapterProcess`, `ChapterCandidate`, `ChapterAssignment`, `ReadingParticipant`, `Notification` y `EmailOutbox` (módulo 4.5).
+**Estado:** Propuesta de modelo de datos. Implementadas: `Subject` (módulo 4.1); `AcademicPeriod`, `Course`, `CourseEnrollment`, `CourseTopic` (módulo 4.3); `CourseReading`, `Reading`, `ReadingCandidate`, `ReadingEvent`, `ReadingParticipant`, `Notification` y `EmailOutbox` (módulo 4.5, con un diseño distinto al propuesto: ver §4.5).
 
 Las tablas de la sección 4 describen el **modelo objetivo**. Cuando una entidad ya está implementada, su apartado indica el estado real en `prisma/schema.prisma` y en qué se diferencia del objetivo.
 
@@ -103,8 +103,8 @@ enum NotificationType {
 | `Link` | **Fase actual: sin cambios.** Objetivo futuro: reemplazar por `ContentResource` o `Material` + `MaterialTopic`. |
 | `Subject` | **Nueva, implementada (fase 4.1).** Relación `courses` añadida en 4.3. |
 | `AcademicPeriod`, `Course`, `CourseEnrollment`, `CourseTopic` | **Nuevas, implementadas (módulo 4.3).** Migración `add_courses`. |
-| `Material` (mínimo), `Chapter`, `CourseReading`, `ChapterProcess`, `ChapterCandidate`, `ChapterAssignment`, `Notification` | **Nuevas, implementadas (módulo 4.5).** Migración `add_readings`. Además, `ReadingParticipant` y `EmailOutbox`, que no estaban en la propuesta. |
-| — | Las demás entidades (resto de la biblioteca, tareas, evaluación, bonos, asistencia, auditoría) siguen siendo propuesta futura. |
+| `CourseReading`, `Reading`, `ReadingCandidate`, `ReadingEvent`, `ReadingParticipant`, `Notification`, `EmailOutbox` | **Nuevas, implementadas (módulo 4.5).** Migración `add_readings`. Reemplazan al sistema de Apps Script; no usan `Material`/`Chapter` (ver §4.5). |
+| — | Las demás entidades (biblioteca, tareas, evaluación, bonos, asistencia, auditoría) siguen siendo propuesta futura. |
 
 ### 3.1 Entidades existentes y nuevas
 
@@ -121,13 +121,13 @@ enum NotificationType {
 | `CourseTopic` | Nueva, **implementada (módulo 4.3)** |
 | `ContentResource` | Nueva |
 | `MaterialCategory` | Nueva |
-| `Material` | Nueva, **implementada (módulo 4.5)** — versión mínima |
+| `Material` | Nueva (el módulo 4.5 no la usa: el libro del curso es un enlace en `CourseReading`) |
 | `MaterialTopic` | Nueva |
-| `CourseReading` | Nueva, **implementada (módulo 4.5)** |
-| `Chapter` | Nueva, **implementada (módulo 4.5)** |
-| `ChapterProcess` | Nueva, **implementada (módulo 4.5)** |
-| `ChapterCandidate` | Nueva, **implementada (módulo 4.5)** |
-| `ChapterAssignment` | Nueva, **implementada (módulo 4.5)** |
+| `CourseReading` | Nueva, **implementada (módulo 4.5)** con otro contenido (ver §4.5) |
+| `Chapter` | Propuesta; en el módulo 4.5 la reemplaza `Reading` |
+| `ChapterProcess` | Propuesta; en el módulo 4.5 la reemplaza `Reading` |
+| `ChapterCandidate` | Propuesta; en el módulo 4.5 la reemplaza `ReadingCandidate` |
+| `ChapterAssignment` | Propuesta; en el módulo 4.5 la reemplaza `Reading` |
 | `Task` | Nueva |
 | `TaskOffering` | Nueva |
 | `TaskAttachment` | Nueva |
@@ -141,6 +141,7 @@ enum NotificationType {
 | `ClassSession` | Nueva |
 | `ClassSessionContent` | Nueva |
 | `Attendance` | Nueva |
+| `Reading`, `ReadingCandidate`, `ReadingEvent`, `ReadingParticipant`, `EmailOutbox` | Nuevas, **implementadas (módulo 4.5)**, no estaban en la propuesta |
 | `Notification` | Nueva, **implementada (módulo 4.5)** |
 | `PushSubscription` | Nueva, opcional |
 | `AuditLog` | Nueva |
@@ -200,7 +201,7 @@ Relación: `user` con `onDelete: Cascade`.
 
 Tipos: tarea habilitada, lista de candidatos, turno de lectura y capítulo abierto. Las calificaciones no generan notificación.
 
-> **Estado real (módulo 4.5):** implementada con `type String` (`READING_LIST`, `READING_TURN`, `READING_OPEN`, `READING_ASSIGNED`; se agregarán los de tareas), `link String?` (ruta a la que lleva el aviso) y sin `emailSentAt`: el correo va por la cola `EmailOutbox` (ver §4.5). Índice `(userId, readAt)` para contar los no leídos.
+> **Estado real (módulo 4.5):** implementada con `type String` (`READING_DRAW`, `READING_TURN`, `READING_OPEN`, `READING_ASSIGNED`; se agregarán los de tareas), `link String?` (ruta a la que lleva el aviso) y sin `emailSentAt`: el correo va por la cola `EmailOutbox` (ver §4.5). Índice `(userId, readAt)` para contar los no leídos.
 
 #### `PushSubscription` — nueva, opcional
 
@@ -427,7 +428,6 @@ Regla: debe tener `url` o `filePath`, al menos uno.
 
 Relaciones: categoría, temas asociados, tareas que lo enlazan y lecturas de curso.
 
-> **Estado real (módulo 4.5, versión mínima):** `Material { id, name, url, createdAt, updatedAt }` con `chapters` y `courseReadings`. `url` es obligatoria (http(s) o ruta del sitio); `author`, `categoryId` y `filePath` se agregarán con el módulo 4.2 como columnas opcionales, sin migrar datos. En la interfaz se llama «Libro». No se puede eliminar si un curso lo usa o si tiene sorteos.
 
 #### `MaterialTopic` — nueva, tabla puente
 
@@ -444,6 +444,23 @@ Un material puede asociarse a varios temas.
 
 ### 4.5 Lecturas
 
+> **Estado real (módulo 4.5, implementado).** El módulo reemplaza al sistema de Google Apps Script `aut-sorteo-lecturas` (hojas Planificación, Sorteos, Estudiantes, Respuestas Form y Log) y reproduce su funcionamiento. Por eso **no usa** las entidades propuestas más abajo (`CourseReading` con `Material`, `Chapter`, `ChapterProcess`, `ChapterCandidate`, `ChapterAssignment`), que se conservan como referencia del modelo objetivo de `REQUISITOS.md`. Lo implementado:
+>
+> - **`CourseReading`** (uno por curso): `bookName`, `bookUrl` (PDF del libro), `passagesUrl` (archivo de pasajes), `guidelinesUrl` (lineamientos operativos), `groupEmail` (lista de correo del curso, antes `CORREO_GRUPO`).
+> - **`Reading`** — una lectura del cronograma = un sorteo (antes una fila de Planificación + su fila en Sorteos): `name`, `drawAt`, `winnerDeadline`, `eligible1Deadline`, `eligible2Deadline`, `deliveryAt`, `guideSubject`, `guideDocUrl` (archivo de Drive con el correo guía), `status` (`SCHEDULED` → `ACTIVE` → `OPEN` → `ASSIGNED`/`CLOSED`; también `CANCELLED` y `SKIPPED`), `launchedAt`, `openedAt`, `openUntil`, `closedAt`, `assignedToId`, `assignedAt`, `outcome` (`PENDING`/`COMPLETED`/`FAILED`), `outcomeAt`. Las fechas se editan desde el panel mientras la lectura está programada; se valida sorteo < elegido < 1.er elegible < 2.º elegible < entrega.
+> - **`ReadingCandidate`**: ganador (posición 1) y elegibles (2 y 3), con `status` (`PENDING`/`ACCEPTED`/`REJECTED`/`EXPIRED`), `notifiedAt` (aviso de turno enviado), `respondedAt`, `respondedVia` (`session`, `link` o `system`). Únicos por (lectura, posición) y (lectura, estudiante). El plazo de cada posición está en la lectura.
+> - **`ReadingEvent`** (antes la hoja Log): `type` (`sorteo`, `respuesta`, `escalamiento`, `correo`, `confirmacion`, `cierre`, `resultado`, `error`), `detail`, `actor`, por curso y lectura. Incluye las respuestas ignoradas (fuera de turno).
+> - **`ReadingParticipant`** (antes columnas de la hoja Estudiantes): `weight`, `lastParticipationAt`, `lastRecoveryOn`, `rejectedCount`, `completedCount`, `failedCount`, por curso y estudiante.
+> - **`EmailOutbox`**: correos que envía el relé de Apps Script; `docUrl` indica un correo guía que el relé lee de Drive.
+>
+> Reglas (las mismas del Apps Script, constantes en `src/lib/lecturas/config.ts`):
+>
+> 1. **Sorteo** (`ejecutarSorteo`): ruleta ponderada por `weight`, sin reemplazo, entre los estudiantes activos del curso con peso > 0; mínimo 3. Lo lanza el tick del relé en `drawAt`, o el administrador con «Sortear ahora». Como máximo **2 sorteos en curso** por curso; un tercero espera cupo. Si todas sus ventanas vencieron antes de lanzarse, queda `SKIPPED`.
+> 2. **Turnos:** el ganador hasta `winnerDeadline`, luego el 1.er y el 2.º elegible hasta sus plazos. Solo cuenta la respuesta del estudiante con el turno vigente; la de un elegible que aún no tiene turno se ignora (y queda en el registro). Un «No» pasa el turno de inmediato; el vencimiento, en el siguiente tick o al abrir la página.
+> 3. **Fase abierta:** al vencer o rechazar el 2.º elegible (o con «Abrir al curso»), cualquier estudiante activo puede tomarla; gana el primero. Se cierra al iniciar el siguiente sorteo del curso (`CLOSED`); si no hay otro, al final del periodo.
+> 4. **Pesos** (`Probabilidades.gs`): rechazar o dejar vencer ×0,5; aceptar ×0,7; no cumplir ×0,5 (lo marca el administrador); recuperación diaria ×1,1 tras 3 semanas sin participar, tope 1,0; mínimo 0,1.
+> 5. **Correos** (`Correos.gs`): «Fuiste seleccionado» (con botones Acepto / No acepto), «Lista de espera» a los elegibles, anuncio **ME01** al grupo con copia oculta a los tres, «Ahora es tu turno», «Confirmado», «Lector asignado» y «Lectura abierta» al grupo, y el **correo guía** desde Drive. Sin `groupEmail`, los avisos al curso van en copia oculta a cada estudiante.
+
 #### `CourseReading` — nueva
 
 | Campo | Tipo | Descripción |
@@ -456,7 +473,6 @@ Un material puede asociarse a varios temas.
 
 Regla: cada curso tiene **una única lectura**.
 
-> **Estado real:** implementada. `Course → CourseReading` en cascada; `Material` con `Restrict`. El libro del curso no se puede cambiar ni quitar si el curso ya tiene sorteos.
 
 #### `Chapter` — nueva
 
@@ -473,7 +489,6 @@ Restricción: `@@unique([materialId, name])`.
 
 Los capítulos pertenecen al libro y se reutilizan en todos los cursos donde se asigne.
 
-> **Estado real:** implementada. `order @default(0)`; se valida `startPage <= endPage` (enteros positivos). Cascada desde `Material`; un capítulo con sorteos no se puede eliminar (`ChapterProcess → Chapter` es `Restrict`).
 
 #### `ChapterProcess` — nueva
 
@@ -498,7 +513,6 @@ Estados:
 - `ASSIGNED`: capítulo asignado.
 - `CLOSED`: cerrado sin asignación.
 
-> **Estado real:** implementada con un estado adicional, **`DRAFT`** (lista generada, aún sin publicar: RF-LEC-07 pide generar y publicar manualmente). `roundNumber @default(1)`. Se puede abrir una ronda nueva del capítulo solo si la anterior quedó `CLOSED` o su asignado no cumplió (`ChapterAssignment.outcome = FAILED`). Índice `(courseId, status)`.
 
 #### `ChapterCandidate` — nueva
 
@@ -525,10 +539,6 @@ Reglas:
 - La segunda, a las 12:00 del día siguiente.
 - La tercera, a las 18:00 del día siguiente a ese.
 
-> **Estado real:** implementada con `respondedVia String?` (`session`, `link` o `system` para los vencimientos). Diferencias con las reglas de arriba:
-> - **Plazos:** se fijan al publicar y no se mueven aunque el turno llegue antes (RF-LEC-08). Por decisión, el 3.º vence a las 18:00 **del mismo día que el 2.º**, como el sistema anterior en Apps Script; se cambia en `src/lib/lecturas/config.ts` (`TURN_DEADLINES`).
-> - **Turno vigente:** el primer candidato `PENDING`. Solo él puede aceptar; cualquier candidato pendiente puede rechazar por adelantado.
-> - **Al asignarse el capítulo:** los candidatos que no llegaron a tener turno quedan `PENDING` y la interfaz los muestra como «sin turno».
 
 #### `ChapterAssignment` — nueva
 
@@ -541,56 +551,6 @@ Reglas:
 
 Se crea cuando un candidato o un estudiante acepta el capítulo.
 
-> **Estado real:** implementada con `outcome AssignmentOutcome` (`PENDING` | `COMPLETED` | `FAILED`) y `outcomeAt`, que registra el administrador («Cumplió» / «No cumplió»). `processId @unique` garantiza un solo ganador cuando dos estudiantes aceptan a la vez un capítulo abierto.
-
-#### `ReadingParticipant` — nueva · **IMPLEMENTADA (módulo 4.5)**, no estaba en la propuesta
-
-Peso de cada estudiante en los sorteos de un curso: las penalizaciones del sistema anterior en Apps Script.
-
-| Campo | Tipo | Descripción |
-|---|---|---|
-| `id` | `String` | Identificador. |
-| `courseId` | `String` | Curso (cascada). |
-| `userId` | `String` | Estudiante (`Restrict`). |
-| `weight` | `Float @default(1.0)` | Peso en la ruleta del sorteo. |
-| `lastParticipationAt` | `DateTime?` | Última vez que aceptó un capítulo. |
-| `lastRecoveryOn` | `DateTime? @db.Date` | Último día de Bogotá en que se aplicó la recuperación. |
-| `rejectedCount` | `Int` | Rechazos y turnos vencidos. |
-| `completedCount` | `Int` | Lecturas marcadas como cumplidas. |
-| `failedCount` | `Int` | Lecturas aceptadas y no cumplidas. |
-
-Restricción: `@@unique([courseId, userId])`. Se crea al publicar la primera lista del curso.
-
-Reglas (mismas fórmulas que `aut-sorteo-lecturas/Probabilidades.gs`, en `src/lib/lecturas/config.ts`):
-
-- **Rechazar o dejar vencer el turno:** peso ×0,5.
-- **Aceptar:** peso ×0,7 y se actualiza `lastParticipationAt`.
-- **No cumplir:** peso ×0,5.
-- **Recuperación:** una vez al día, quien nunca participó o lleva 3 semanas sin participar sube ×1,1, con tope 1,0.
-- **Mínimo:** el peso nunca baja de 0,1.
-
-Cómo entra el peso en el sorteo (RF-LEC-03):
-1. Los elegibles son los estudiantes con matrícula activa que aún no han sido candidatos en el ciclo vigente.
-2. Para cada posición se toman los que menos veces la han ocupado.
-3. Entre ellos se elige por ruleta ponderada por el peso; con pesos iguales, es un sorteo uniforme.
-
-Por eso la penalización cambia *cuándo* le toca a alguien dentro del ciclo, no *si* le toca.
-
-#### `EmailOutbox` — nueva · **IMPLEMENTADA (módulo 4.5)**, no estaba en la propuesta
-
-Cola de correos ya renderizados que envía el relé de Apps Script (`scripts/relay-lecturas/`).
-
-| Campo | Tipo | Descripción |
-|---|---|---|
-| `id` | `String` | Identificador. |
-| `to` | `String` | Destinatario; vacío = la propia cuenta del relé (avisos al curso con los estudiantes en `bcc`). |
-| `bcc` | `String? @db.Text` | Destinatarios en copia oculta, separados por comas. |
-| `subject` / `html` | `String` | Correo ya renderizado (lo encolado es lo que se envía). |
-| `status` | `EmailStatus` | `PENDING`, `SENDING` (reservado por el relé), `SENT` o `ERROR`. |
-| `attempts` | `Int` | Intentos; tras 5 queda en `ERROR`. |
-| `leaseUntil` | `DateTime?` | Fin de la reserva; evita que dos ticks envíen el mismo correo. |
-| `lastError` | `String?` | Último error informado por el relé. |
-| `createdAt` / `sentAt` | `DateTime` | Encolado y envío. Los enviados se purgan a los 90 días. |
 
 ---
 
@@ -848,7 +808,7 @@ También aditiva y no destructiva. Migración `add_courses`:
 
 ### 5.3 Fase actual — módulo 4.5, lecturas (implementada)
 
-Migración `add_readings`, solo aditiva: nueve tablas nuevas y cuatro enums (`ChapterProcessStatus`, `CandidateStatus`, `AssignmentOutcome`, `EmailStatus`); no modifica tablas existentes. No hay datos que migrar: el sistema anterior (Apps Script + Sheets) se retira al empezar el siguiente periodo y sus sorteos no se importan.
+Migración `add_readings`, solo aditiva: siete tablas nuevas (`CourseReading`, `Reading`, `ReadingCandidate`, `ReadingEvent`, `ReadingParticipant`, `Notification`, `EmailOutbox`) y cuatro enums (`ReadingStatus`, `CandidateStatus`, `AssignmentOutcome`, `EmailStatus`); no modifica tablas existentes. No hay datos que migrar: el sistema anterior (Apps Script + Sheets) se retira al empezar el siguiente periodo y sus sorteos no se importan.
 
 ### 5.4 Fase futura — migración al modelo objetivo completo (propuesta, no implementada)
 

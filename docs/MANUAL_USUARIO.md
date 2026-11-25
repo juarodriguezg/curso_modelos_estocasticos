@@ -88,34 +88,48 @@ Controla qué temas ve cada grupo de estudiantes y permite crear temas nuevos.
   - Añadir/eliminar **enlaces y tareas** (título + URL) en la sección correspondiente.
   - Al terminar, haz clic en **"Guardar Cambios"**. Esto **reemplaza por completo** los bloques de contenido y enlaces existentes del tema por los que aparecen en pantalla en ese momento — revisa que todos los bloques que quieras conservar sigan visibles antes de guardar.
 
-### 4.5 Libros y lecturas
+### 4.5 Lecturas (sorteo de lecturas)
 
-El sorteo de lecturas reemplaza al formulario de Google: cada capítulo se sortea entre los estudiantes de un curso y ellos responden desde la página o desde el correo.
+Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cronograma, los sorteos, las respuestas y los correos se manejan desde la página.
 
-**Libros** (`/admin/dashboard/libros`, pestaña **Libros**):
-1. **"+ Nuevo libro"**: nombre y enlace al libro (PDF o página).
-2. **"Capítulos"**: agrega cada capítulo con su nombre, página inicial, página final y orden. Los capítulos sirven para todos los cursos que usen el libro.
+**Configurar el curso** (`/admin/dashboard/cursos` → el curso → sección **Lectura**):
+1. Completa los datos y pulsa **"Guardar datos"**:
+   - **libro del curso** y **enlace al PDF del libro**;
+   - **archivo de pasajes** y **lineamientos operativos** (aparecen en el anuncio ME01);
+   - **correo del grupo** (la lista del curso). Si se deja vacío, los avisos al curso llegan en copia oculta a cada estudiante.
+2. **Programar el cronograma** (lo que antes era la hoja Planificación): pulsa **"+ Nueva lectura"** por cada lectura del semestre e indica:
+   - el **nombre** (p. ej. *Vigésima sexta lectura*);
+   - la **fecha del sorteo**. Al elegirla se proponen los plazos: elegido hasta las 11:59 p. m., 1.er elegible hasta las 12:00 m. del día siguiente, 2.º elegible hasta las 6:00 p. m. y entrega a los 6 días. **Todas las fechas se pueden cambiar.**
+   - el **asunto** y la **URL del archivo de Drive** del correo guía (opcional; sin él, el asignado solo recibe la confirmación).
 
-**Lectura de un curso** (`/admin/dashboard/cursos` → el curso → sección **Lectura**):
-1. Elige el **libro del curso** y **"Guardar libro"**. No se puede cambiar después del primer sorteo.
-2. **Generar la lista:** **"Generar lista"** junto a un capítulo sortea tres candidatos y crea un **borrador**. Puedes **"Volver a sortear"** o **"Descartar"**.
-3. **Publicar:** **"Publicar"** fija los plazos y avisa al curso (en la página y por correo) y al primer candidato:
-   - 1.º: hasta las 11:59 p. m. del día de publicación;
-   - 2.º: hasta las 12:00 m. del día siguiente;
-   - 3.º: hasta las 6:00 p. m. de ese mismo día.
+   Las fechas van en hora de Bogotá y deben ir en orden: sorteo < elegido < 1.er elegible < 2.º elegible < entrega.
 
-   Si publicas después de las 8:00 p. m., la página te avisa que el primero tendrá poco plazo.
-4. **Turnos:** si el candidato del turno rechaza o deja vencer su plazo, el turno pasa al siguiente, que conserva su propio plazo. Si ninguno acepta, el capítulo queda **abierto 24 horas** para todo el curso y lo toma el primero que acepte. Si nadie lo toma, queda **cerrado** y puedes abrir una **"Nueva ronda"**.
-5. **Resultado:** cuando la lectura se presenta, marca **"Cumplió"** o **"No cumplió"**. «No cumplió» penaliza al estudiante y permite una nueva ronda del capítulo.
-6. **Pesos y faltas:** **"Ver pesos y faltas"** muestra el peso de cada estudiante en el sorteo.
-   - El peso baja al rechazar o dejar vencer el turno (×0,5), al aceptar una lectura (×0,7) y al no cumplir (×0,5).
-   - Se recupera poco a poco tras 3 semanas sin participar.
-   - Nadie repite como candidato hasta que todo el curso haya salido una vez.
+**Cómo avanza cada lectura** (automático, cada ~5 minutos):
+1. **Sorteo:** en su fecha, el sistema sortea un **ganador** y dos **elegibles** según el peso de cada estudiante.
+   - El ganador recibe **«Fuiste seleccionado»** con los botones **Acepto / No acepto**.
+   - Los elegibles reciben **«Lista de espera»**.
+   - El curso recibe el anuncio **ME01**.
+2. **Turnos:** si el del turno rechaza o deja vencer su plazo, el turno pasa al siguiente (**«Ahora es tu turno»**). Solo cuenta la respuesta de quien tiene el turno.
+3. **Fase abierta:** si nadie acepta, la lectura queda **abierta al curso** y la toma el primero que acepte. Se cierra al iniciar el siguiente sorteo del curso.
+4. **Asignación:** se envían **«Confirmado»**, **«Lector asignado»** al curso y el **correo guía**.
+5. **Sorteos simultáneos:** puede haber como máximo **2 sorteos en curso** a la vez (por ejemplo, si una clase cae en festivo). Si llega la fecha de un tercero, espera.
+
+**Acciones del administrador** en cada lectura:
+- **Editar** y **Eliminar**: mientras esté programada.
+- **Sortear ahora**: lanza el sorteo antes de su fecha, con los plazos que tenga.
+- **Abrir al curso**: sin esperar las ventanas.
+- **Cancelar**.
+- **Cumplió / No cumplió**: cuando la lectura se presenta. «No cumplió» baja el peso del estudiante.
+
+En la misma sección:
+- **"Pesos y faltas"** muestra el peso de cada estudiante: baja al rechazar o dejar vencer (×0,5), al aceptar (×0,7) y al no cumplir (×0,5), y se recupera poco a poco tras 3 semanas sin participar.
+- **"Registro de eventos"** es el equivalente de la hoja Log: sorteos, respuestas (incluidas las fuera de turno), escalamientos, correos y errores.
 
 **Estudiantes** (enlace **"Mis lecturas"** en el menú, con el número de avisos sin leer):
-- Cuando es su turno ven **"Es tu turno"** con **Acepto** / **No acepto** y el plazo. Si están más abajo en la lista pueden rechazar por adelantado.
-- El correo del turno trae botones **Acepto** / **No acepto**. Abren una página donde confirman la respuesta, sin iniciar sesión.
-- Los capítulos abiertos aparecen con **"Tomar el capítulo"**.
+- Ven su turno (**"Fuiste seleccionado"** / **"Ahora es tu turno"**) con **Acepto** / **No acepto** y el plazo.
+- Pueden tomar las lecturas abiertas con **"Tomar la lectura"**.
+- Ven el cronograma del curso y los enlaces al libro, a los pasajes y a los lineamientos.
+- Los botones del correo abren una página donde confirman su respuesta, sin iniciar sesión.
 
 ## 5. Preguntas frecuentes
 

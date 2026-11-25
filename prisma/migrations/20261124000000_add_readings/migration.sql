@@ -1,5 +1,5 @@
 -- CreateEnum
-CREATE TYPE "ChapterProcessStatus" AS ENUM ('DRAFT', 'PUBLISHED', 'OPEN', 'ASSIGNED', 'CLOSED');
+CREATE TYPE "ReadingStatus" AS ENUM ('SCHEDULED', 'ACTIVE', 'OPEN', 'ASSIGNED', 'CLOSED', 'CANCELLED', 'SKIPPED');
 
 -- CreateEnum
 CREATE TYPE "CandidateStatus" AS ENUM ('PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED');
@@ -11,33 +11,14 @@ CREATE TYPE "AssignmentOutcome" AS ENUM ('PENDING', 'COMPLETED', 'FAILED');
 CREATE TYPE "EmailStatus" AS ENUM ('PENDING', 'SENDING', 'SENT', 'ERROR');
 
 -- CreateTable
-CREATE TABLE "Material" (
-    "id" TEXT NOT NULL,
-    "name" TEXT NOT NULL,
-    "url" TEXT NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "Material_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "Chapter" (
-    "id" TEXT NOT NULL,
-    "materialId" TEXT NOT NULL,
-    "name" TEXT NOT NULL,
-    "startPage" INTEGER NOT NULL,
-    "endPage" INTEGER NOT NULL,
-    "order" INTEGER NOT NULL DEFAULT 0,
-
-    CONSTRAINT "Chapter_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
 CREATE TABLE "CourseReading" (
     "id" TEXT NOT NULL,
     "courseId" TEXT NOT NULL,
-    "materialId" TEXT NOT NULL,
+    "bookName" TEXT NOT NULL,
+    "bookUrl" TEXT NOT NULL,
+    "passagesUrl" TEXT,
+    "guidelinesUrl" TEXT,
+    "groupEmail" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -45,44 +26,57 @@ CREATE TABLE "CourseReading" (
 );
 
 -- CreateTable
-CREATE TABLE "ChapterProcess" (
+CREATE TABLE "Reading" (
     "id" TEXT NOT NULL,
-    "chapterId" TEXT NOT NULL,
     "courseId" TEXT NOT NULL,
-    "roundNumber" INTEGER NOT NULL DEFAULT 1,
-    "status" "ChapterProcessStatus" NOT NULL DEFAULT 'DRAFT',
-    "publishedAt" TIMESTAMP(3),
+    "name" TEXT NOT NULL,
+    "drawAt" TIMESTAMP(3) NOT NULL,
+    "winnerDeadline" TIMESTAMP(3) NOT NULL,
+    "eligible1Deadline" TIMESTAMP(3) NOT NULL,
+    "eligible2Deadline" TIMESTAMP(3) NOT NULL,
+    "deliveryAt" TIMESTAMP(3) NOT NULL,
+    "guideSubject" TEXT,
+    "guideDocUrl" TEXT,
+    "status" "ReadingStatus" NOT NULL DEFAULT 'SCHEDULED',
+    "launchedAt" TIMESTAMP(3),
+    "openedAt" TIMESTAMP(3),
     "openUntil" TIMESTAMP(3),
+    "closedAt" TIMESTAMP(3),
+    "assignedToId" TEXT,
+    "assignedAt" TIMESTAMP(3),
+    "outcome" "AssignmentOutcome",
+    "outcomeAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "ChapterProcess_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "Reading_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "ChapterCandidate" (
+CREATE TABLE "ReadingCandidate" (
     "id" TEXT NOT NULL,
-    "processId" TEXT NOT NULL,
+    "readingId" TEXT NOT NULL,
     "studentId" TEXT NOT NULL,
     "position" INTEGER NOT NULL,
     "status" "CandidateStatus" NOT NULL DEFAULT 'PENDING',
-    "turnExpiresAt" TIMESTAMP(3),
+    "notifiedAt" TIMESTAMP(3),
     "respondedAt" TIMESTAMP(3),
     "respondedVia" TEXT,
 
-    CONSTRAINT "ChapterCandidate_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "ReadingCandidate_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "ChapterAssignment" (
+CREATE TABLE "ReadingEvent" (
     "id" TEXT NOT NULL,
-    "processId" TEXT NOT NULL,
-    "studentId" TEXT NOT NULL,
-    "acceptedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "outcome" "AssignmentOutcome" NOT NULL DEFAULT 'PENDING',
-    "outcomeAt" TIMESTAMP(3),
+    "courseId" TEXT NOT NULL,
+    "readingId" TEXT,
+    "type" TEXT NOT NULL,
+    "detail" TEXT NOT NULL,
+    "actor" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "ChapterAssignment_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "ReadingEvent_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -121,6 +115,7 @@ CREATE TABLE "EmailOutbox" (
     "bcc" TEXT,
     "subject" TEXT NOT NULL,
     "html" TEXT NOT NULL,
+    "docUrl" TEXT,
     "status" "EmailStatus" NOT NULL DEFAULT 'PENDING',
     "attempts" INTEGER NOT NULL DEFAULT 0,
     "leaseUntil" TIMESTAMP(3),
@@ -132,37 +127,28 @@ CREATE TABLE "EmailOutbox" (
 );
 
 -- CreateIndex
-CREATE INDEX "Chapter_materialId_idx" ON "Chapter"("materialId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "Chapter_materialId_name_key" ON "Chapter"("materialId", "name");
-
--- CreateIndex
 CREATE UNIQUE INDEX "CourseReading_courseId_key" ON "CourseReading"("courseId");
 
 -- CreateIndex
-CREATE INDEX "CourseReading_materialId_idx" ON "CourseReading"("materialId");
+CREATE INDEX "Reading_courseId_status_idx" ON "Reading"("courseId", "status");
 
 -- CreateIndex
-CREATE INDEX "ChapterProcess_courseId_status_idx" ON "ChapterProcess"("courseId", "status");
+CREATE INDEX "Reading_status_drawAt_idx" ON "Reading"("status", "drawAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ChapterProcess_chapterId_courseId_roundNumber_key" ON "ChapterProcess"("chapterId", "courseId", "roundNumber");
+CREATE INDEX "ReadingCandidate_studentId_idx" ON "ReadingCandidate"("studentId");
 
 -- CreateIndex
-CREATE INDEX "ChapterCandidate_studentId_idx" ON "ChapterCandidate"("studentId");
+CREATE UNIQUE INDEX "ReadingCandidate_readingId_position_key" ON "ReadingCandidate"("readingId", "position");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ChapterCandidate_processId_position_key" ON "ChapterCandidate"("processId", "position");
+CREATE UNIQUE INDEX "ReadingCandidate_readingId_studentId_key" ON "ReadingCandidate"("readingId", "studentId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ChapterCandidate_processId_studentId_key" ON "ChapterCandidate"("processId", "studentId");
+CREATE INDEX "ReadingEvent_courseId_createdAt_idx" ON "ReadingEvent"("courseId", "createdAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ChapterAssignment_processId_key" ON "ChapterAssignment"("processId");
-
--- CreateIndex
-CREATE INDEX "ChapterAssignment_studentId_idx" ON "ChapterAssignment"("studentId");
+CREATE INDEX "ReadingEvent_readingId_idx" ON "ReadingEvent"("readingId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ReadingParticipant_courseId_userId_key" ON "ReadingParticipant"("courseId", "userId");
@@ -174,31 +160,25 @@ CREATE INDEX "Notification_userId_readAt_idx" ON "Notification"("userId", "readA
 CREATE INDEX "EmailOutbox_status_leaseUntil_idx" ON "EmailOutbox"("status", "leaseUntil");
 
 -- AddForeignKey
-ALTER TABLE "Chapter" ADD CONSTRAINT "Chapter_materialId_fkey" FOREIGN KEY ("materialId") REFERENCES "Material"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "CourseReading" ADD CONSTRAINT "CourseReading_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "CourseReading" ADD CONSTRAINT "CourseReading_materialId_fkey" FOREIGN KEY ("materialId") REFERENCES "Material"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Reading" ADD CONSTRAINT "Reading_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChapterProcess" ADD CONSTRAINT "ChapterProcess_chapterId_fkey" FOREIGN KEY ("chapterId") REFERENCES "Chapter"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Reading" ADD CONSTRAINT "Reading_assignedToId_fkey" FOREIGN KEY ("assignedToId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChapterProcess" ADD CONSTRAINT "ChapterProcess_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ReadingCandidate" ADD CONSTRAINT "ReadingCandidate_readingId_fkey" FOREIGN KEY ("readingId") REFERENCES "Reading"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChapterCandidate" ADD CONSTRAINT "ChapterCandidate_processId_fkey" FOREIGN KEY ("processId") REFERENCES "ChapterProcess"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ReadingCandidate" ADD CONSTRAINT "ReadingCandidate_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChapterCandidate" ADD CONSTRAINT "ChapterCandidate_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ReadingEvent" ADD CONSTRAINT "ReadingEvent_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ChapterAssignment" ADD CONSTRAINT "ChapterAssignment_processId_fkey" FOREIGN KEY ("processId") REFERENCES "ChapterProcess"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ChapterAssignment" ADD CONSTRAINT "ChapterAssignment_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ReadingEvent" ADD CONSTRAINT "ReadingEvent_readingId_fkey" FOREIGN KEY ("readingId") REFERENCES "Reading"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ReadingParticipant" ADD CONSTRAINT "ReadingParticipant_courseId_fkey" FOREIGN KEY ("courseId") REFERENCES "Course"("id") ON DELETE CASCADE ON UPDATE CASCADE;
