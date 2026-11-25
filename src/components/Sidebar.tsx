@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   Home,
+  Library,
   ChevronDown,
   ChevronRight,
   BookOpen,
@@ -52,6 +53,8 @@ export default function Sidebar() {
   const [openSecciones, setOpenSecciones] = useState<string[]>([])
   const [structure, setStructure] = useState<Asignatura[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isStudent, setIsStudent] = useState(false)
+  const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(true)
   const [darkMode, setDarkMode] = useState(false)
 
@@ -93,6 +96,16 @@ export default function Sidebar() {
         if (userData) {
           const user = JSON.parse(userData)
           setIsAdmin(user.role === 'admin')
+          if (user.role === 'student') {
+            setIsStudent(true)
+            // Avisos de lecturas sin leer (RNF-LEC-02)
+            fetch('/api/notifications', {
+              headers: token ? { Authorization: `Bearer ${token}` } : {}
+            })
+              .then(r => (r.ok ? r.json() : null))
+              .then(d => d && setUnread(d.unread))
+              .catch(() => {})
+          }
         }
 
         const res = await fetch('/api/topics/structure', {
@@ -269,6 +282,26 @@ export default function Sidebar() {
             <Home size={20} />
             {!isCollapsed && <span>Inicio</span>}
           </Link>
+          {isStudent && (
+            <Link
+              href="/lecturas"
+              className={`sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg transition ${
+                isActive('/lecturas') ? 'sidebar-link-active' : ''
+              }`}
+              aria-label={unread > 0 ? `Mis lecturas (${unread} avisos nuevos)` : 'Mis lecturas'}
+            >
+              <Library size={20} />
+              {!isCollapsed && <span className="flex-1">Mis lecturas</span>}
+              {unread > 0 && (
+                <span
+                  className="text-xs font-semibold rounded-full px-2 py-0.5"
+                  style={{ background: 'var(--color-accent)', color: 'white' }}
+                >
+                  {unread}
+                </span>
+              )}
+            </Link>
+          )}
         </div>
 
         {/* Dark mode toggle */}

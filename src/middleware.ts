@@ -1,18 +1,23 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { safeRedirectPath } from '@/lib/redirect';
 
-const protectedPaths = ['/temas', '/perfil', '/admin'];
+const protectedPaths = ['/temas', '/perfil', '/admin', '/lecturas'];
+// /lecturas/responder se abre desde el enlace firmado del correo, sin sesión.
+const publicPaths = ['/lecturas/responder'];
 const authPaths = ['/login'];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const token = req.cookies.get('token')?.value;
 
-  const isProtected = protectedPaths.some(path => pathname.startsWith(path));
+  const isPublic = publicPaths.some(path => pathname.startsWith(path));
+  const isProtected = !isPublic && protectedPaths.some(path => pathname.startsWith(path));
   const isAuthPath = authPaths.some(path => pathname.startsWith(path));
 
   if (isAuthPath && token) {
-    return NextResponse.redirect(new URL('/', req.url));
+    const target = safeRedirectPath(req.nextUrl.searchParams.get('redirect'));
+    return NextResponse.redirect(new URL(target, req.url));
   }
 
   if (isProtected && !token) {
@@ -25,5 +30,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/temas/:path*', '/perfil/:path*', '/admin/:path*', '/login']
+  matcher: ['/temas/:path*', '/perfil/:path*', '/admin/:path*', '/lecturas/:path*', '/lecturas', '/login']
 };

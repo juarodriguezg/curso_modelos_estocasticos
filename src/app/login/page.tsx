@@ -3,6 +3,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lock, Mail, AlertCircle, LogIn } from 'lucide-react';
+import { safeRedirectPath } from '@/lib/redirect';
+
+// Destino tras iniciar sesión: el ?redirect= que pone el middleware, solo si es
+// una ruta interna (evita redirigir a otro sitio).
+function redirectTarget(): string {
+  return safeRedirectPath(new URLSearchParams(window.location.search).get('redirect'));
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,7 +35,7 @@ export default function LoginPage() {
           if (response.ok) {
             // Ya hay sesión válida, redirigir
             console.log('Sesión activa detectada, redirigiendo...');
-            router.push('/');
+            router.push(redirectTarget());
             return;
           }
         } catch (err) {
@@ -66,8 +73,8 @@ export default function LoginPage() {
       
       console.log('Login exitoso, redirigiendo...');
       
-      // Redirigir al home
-      window.location.href = '/';
+      // Volver a la página pedida (p. ej. /lecturas desde un correo) o al inicio
+      window.location.href = redirectTarget();
 
     } catch (err: any) {
       setError(err.message);

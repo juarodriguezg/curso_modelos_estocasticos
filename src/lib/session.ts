@@ -27,6 +27,18 @@ export async function getUserFromToken(token: string | undefined | null): Promis
 
 type AuthResult = { user: User } | { error: NextResponse };
 
+// Usuario de la petición: Bearer token (panel) o cookie `token` (páginas).
+// Para rutas que usan los estudiantes, como /api/lecturas.
+export async function requireUser(req: NextRequest): Promise<AuthResult> {
+  const user = await getUserFromToken(
+    getBearerToken(req) ?? req.cookies.get('token')?.value,
+  );
+  if (!user) {
+    return { error: NextResponse.json({ error: 'Sesión inválida o expirada' }, { status: 401 }) };
+  }
+  return { user };
+}
+
 // Valida el Bearer token y exige rol admin. Uso:
 //   const auth = await requireAdmin(req);
 //   if ('error' in auth) return auth.error;
