@@ -558,35 +558,33 @@ export default function SubjectDetailClient({
                 ({ capitulo, secciones }) => (
                   <li key={capitulo.id} className="py-2">
                     <div className="flex items-center justify-between gap-3">
-                      <span
-                        className="text-sm"
-                        style={{ color: "var(--color-text-dark)" }}
-                      >
-                        {capitulo.title}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDissociate(capitulo.id)}
-                        className="btn btn-ghost text-xs shrink-0"
-                        aria-label={
-                          secciones.length > 0
-                            ? `Desasociar el tema ${capitulo.title} y sus ${secciones.length} secciones`
-                            : `Desasociar el tema ${capitulo.title}`
-                        }
-                      >
-                        <Unlink className="w-3.5 h-3.5" /> Desasociar
-                        {secciones.length > 0 && ` (+${secciones.length})`}
-                      </button>
+                      <TopicTitle topic={capitulo} />
+                      <div className="flex gap-2 shrink-0">
+                        <EditContentLink topic={capitulo} />
+                        <button
+                          type="button"
+                          onClick={() => handleDissociate(capitulo.id)}
+                          className="btn btn-ghost text-xs"
+                          aria-label={
+                            secciones.length > 0
+                              ? `Desasociar el tema ${capitulo.title} y sus ${secciones.length} secciones`
+                              : `Desasociar el tema ${capitulo.title}`
+                          }
+                        >
+                          <Unlink className="w-3.5 h-3.5" /> Desasociar
+                          {secciones.length > 0 && ` (+${secciones.length})`}
+                        </button>
+                      </div>
                     </div>
                     {secciones.length > 0 && (
                       <ul className="mt-1 pl-4 space-y-1">
                         {secciones.map((s) => (
                           <li
                             key={s.id}
-                            className="text-xs"
-                            style={{ color: "var(--color-text-medium)" }}
+                            className="flex items-center justify-between gap-3"
                           >
-                            {s.title}
+                            <TopicTitle topic={s} small />
+                            <EditContentLink topic={s} />
                           </li>
                         ))}
                       </ul>
@@ -871,6 +869,36 @@ function EditSubjectModal({
         </form>
       </div>
     </div>
+  );
+}
+
+// Título del tema con su slug, para distinguir temas con el mismo nombre.
+function TopicTitle({ topic, small }: { topic: Topic; small?: boolean }) {
+  return (
+    <span
+      className={small ? "text-xs" : "text-sm"}
+      style={{
+        color: small ? "var(--color-text-medium)" : "var(--color-text-dark)",
+      }}
+    >
+      {topic.title}{" "}
+      <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+        /temas/{topic.slug}
+      </span>
+    </span>
+  );
+}
+
+// Abre el editor de bloques del tema (el mismo de /perfil).
+function EditContentLink({ topic }: { topic: Topic }) {
+  return (
+    <a
+      href={`/perfil/tema/${topic.id}`}
+      className="btn btn-ghost text-xs shrink-0"
+      aria-label={`Editar el contenido de ${topic.title}`}
+    >
+      <Pencil className="w-3.5 h-3.5" /> Contenido
+    </a>
   );
 }
 

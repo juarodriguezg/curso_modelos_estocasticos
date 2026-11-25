@@ -77,7 +77,7 @@ Controla qué temas ve cada grupo de estudiantes y permite crear temas nuevos.
 5. Haz clic en **"Guardar Tema"**.
 
 **Editar el contenido de un tema:**
-- Junto a cada tema en la lista hay un botón **"Contenido"** que abre el editor de ese tema (`/perfil/tema/[id]`).
+- Junto a cada tema en la lista hay un botón **"Contenido"** que abre el editor de ese tema (`/perfil/tema/[id]`). Cada tema muestra también su ruta (`/temas/...`) y su asignatura: si dos temas tienen el mismo título, fíjate en estos datos para abrir el correcto. El encabezado del editor repite la asignatura y la ruta del tema que estás editando.
 - Desde ahí puedes:
   - Cambiar el **título** del tema (el slug/URL no es editable desde la interfaz, para no romper enlaces existentes).
   - Añadir bloques de contenido con los botones **"+ Texto"**, **"+ Video"**, **"+ PDF/Material"**:
@@ -87,6 +87,22 @@ Controla qué temas ve cada grupo de estudiantes y permite crear temas nuevos.
   - Eliminar un bloque de contenido con el ícono de papelera.
   - Añadir/eliminar **enlaces y tareas** (título + URL) en la sección correspondiente.
   - Al terminar, haz clic en **"Guardar Cambios"**. Esto **reemplaza por completo** los bloques de contenido y enlaces existentes del tema por los que aparecen en pantalla en ese momento — revisa que todos los bloques que quieras conservar sigan visibles antes de guardar.
+
+### 4.4 Crear y editar los temas de una asignatura
+
+Es la forma recomendada de armar el temario de una asignatura nueva. Desde **Perfil → Ir al panel de administración** (`/admin/dashboard`):
+
+1. **Crear la asignatura** (si no existe): **"+ Nueva asignatura"**, completa nombre, código y objetivo, y **"Crear asignatura"**.
+2. **Abrir la asignatura**: haz clic en su tarjeta.
+3. **Crear un capítulo**: **"+ Crear tema"** → escribe el título (p. ej. *Capítulo 1: Introducción*), elige una parte existente o **"+ Nueva parte..."** y escribe su nombre (p. ej. *Parte 1: Fundamentos*). Deja **"Tema padre"** vacío. **"Guardar tema"**.
+4. **Crear las secciones del capítulo**: **"+ Crear tema"** → título (p. ej. *Sección 1.1 ...*), la misma parte y, en **"Tema padre"**, el capítulo. Solo aparecen como posibles padres los capítulos de esta asignatura.
+5. **Agregar el contenido**: en la lista de temas de la asignatura, haz clic en **"Contenido"** junto al capítulo o la sección. Se abre el editor (ver 4.3), con la asignatura y la ruta del tema en el encabezado. Agrega los bloques y haz clic en **"Guardar Cambios"**. **"Volver a la asignatura"** te regresa a la lista.
+6. **Comprobar**: en el menú lateral, abre la asignatura → la parte → el capítulo → la sección. La página muestra los bloques guardados.
+
+Notas:
+- Si ya existe en el sitio un tema con el mismo título, el nuevo recibe una ruta con sufijo (p. ej. `/temas/seccion-1-2`). Abre siempre el editor desde la asignatura o fíjate en la ruta para no editar el tema equivocado.
+- **"Asociar temas existentes"** trae temas sin asignatura; un capítulo se asocia junto con sus secciones.
+- Para que los estudiantes de un curso vean los temas, el curso debe ser de esta asignatura (pestaña **Cursos**).
 
 ## 5. Preguntas frecuentes
 

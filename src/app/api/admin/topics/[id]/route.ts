@@ -19,7 +19,8 @@ export async function GET(
       where: { id },
       include: {
         contents: { orderBy: { order: 'asc' } },
-        links: { orderBy: { order: 'asc' } }
+        links: { orderBy: { order: 'asc' } },
+        subject: { select: { id: true, code: true, name: true } }
       }
     });
 
