@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { AdminShell, StatusBadge } from "../../AdminShell";
 import { adminFetch, type Course, type Period } from "../../adminApi";
+import CourseReading from "./CourseReading";
 import CourseStudents from "./CourseStudents";
 import CourseTopics from "./CourseTopics";
 
@@ -344,6 +345,7 @@ export default function CourseDetailClient({ courseId }: { courseId: string }) {
             onChanged={load}
           />
           <CourseTopics courseId={courseId} readOnly={readOnly} />
+          <CourseReading courseId={courseId} readOnly={readOnly} />
         </>
       )}
     </AdminShell>
