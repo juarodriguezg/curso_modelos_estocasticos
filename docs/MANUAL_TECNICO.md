@@ -120,6 +120,32 @@ Archivo fuente: `prisma/schema.prisma`.
 - `CourseTopic`: estado de un tema en un curso (`visible`, `publishDate` informativa). Sin fila, el tema es visible y no tiene fecha.
 - `User` gana `firstName`, `lastName` y `documentId` (opcionales; `name` se conserva y se sincroniza).
 
+### Lecturas (módulo 4.5)
+Detalle de campos y reglas en `docs/ENTIDADES.md` §4.5. Resumen:
+- `Material` (libro: `name`, `url`; versión mínima de la biblioteca) y sus `Chapter` (`name`, `startPage`, `endPage`, `order`).
+- `CourseReading`: el libro de un curso (uno por curso).
+- `ChapterProcess`: sorteo de un capítulo en un curso, por rondas. Estados `DRAFT → PUBLISHED → ASSIGNED`, o `PUBLISHED → OPEN → ASSIGNED | CLOSED`.
+- `ChapterCandidate`: posiciones 1–3 con su plazo fijo (`turnExpiresAt`) y la vía de respuesta (`session`, `link` o `system`).
+- `ChapterAssignment`: el ganador, con `outcome` (cumplió / no cumplió).
+- `ReadingParticipant`: peso y contadores por estudiante y curso.
+- `Notification`: avisos en la plataforma. `EmailOutbox`: cola de correos.
+
+Lógica en `src/lib/lecturas/`:
+
+| Archivo | Contenido |
+|---|---|
+| `config.ts` | Plazos, horas de apertura y factores de peso. Es el único lugar donde se cambian. |
+| `plazos.ts` | Plazos en hora de Bogotá. |
+| `sorteo.ts` | Sorteo puro: ciclo, regla por posición y ruleta ponderada, con RNG inyectable. |
+| `pesos.ts` | Fórmulas de penalización y recuperación. |
+| `proceso.ts` | Máquina de estados en transacciones, con `SELECT … FOR UPDATE` sobre el proceso. |
+| `vistas.ts` | Datos para las pantallas de administración y de estudiante. |
+| `correos.ts` | Plantillas de correo con escape HTML. |
+| `enlaces.ts` | Enlaces firmados HMAC de los correos. |
+| `cola.ts` | Cola de correos del relé. |
+
+Los vencimientos se aplican de forma **perezosa**: cada lectura o escritura de un proceso llama a `advance()`, y también lo hace el tick del relé. Así las reglas se cumplen aunque el tick se atrase; solo los avisos dependen de él.
+
 ### Notas de diseño relevantes
 - La jerarquía de temas es de **dos niveles** (`parentSlug` apunta siempre a un tema raíz, no hay anidamiento arbitrario).
 - La visibilidad de temas se decide por curso (`CourseTopic.visible`) en `filterVisibleTopics` (`src/lib/courses.ts`): un estudiante ve un tema si alguno de sus cursos activos de esa asignatura no lo oculta. `User.grupo` y `Topic.visibleGroup1/2` quedan solo como regla transitoria para temas sin asignatura o estudiantes sin matrícula; se retirarán en una fase posterior.
@@ -199,6 +225,26 @@ Todas las rutas devuelven JSON. Salvo indicación, requieren header `Authorizati
 
 Todo endpoint que modifica un curso llama a `assertCourseWritable` (409 si está finalizado). La contraseña inicial de un estudiante nuevo es su **número de documento** (hasheado con bcrypt).
 
+### Lecturas (`/api/admin/materials`, `/api/admin/courses/[id]/reading`, `/api/lecturas`, `/api/cron/lecturas`) — módulo 4.5
+| Método | Ruta | Auth | Descripción |
+|---|---|---|---|
+| GET/POST | `/api/admin/materials` | admin | Libros (`{ name, url }`) |
+| GET/PUT/DELETE | `/api/admin/materials/[id]` | admin | Detalle con capítulos y cursos; no se borra si un curso lo usa o tiene sorteos (409) |
+| POST | `/api/admin/materials/[id]/chapters` | admin | `{ name, startPage, endPage, order? }`; nombre repetido → 409 |
+| PUT/DELETE | `/api/admin/materials/[id]/chapters/[chapterId]` | admin | Editar; no se borra con sorteos (409) |
+| GET/PUT | `/api/admin/courses/[id]/reading` | admin | Vista de la lectura del curso (capítulos, listas, pesos, correos). PUT `{ materialId \| null }`; no se cambia con sorteos (409) |
+| POST | `/api/admin/courses/[id]/reading/processes` | admin | `{ chapterId }`: genera la lista como borrador, o una ronda nueva si la anterior quedó cerrada o no cumplida |
+| PUT | `/api/admin/courses/[id]/reading/processes/[pid]` | admin | `{ action }`: `regenerate`, `publish`, `discard`, `completed`, `failed` |
+| GET | `/api/lecturas` | sesión | Mis cursos con lectura: capítulos, listas publicadas, mi turno, capítulos abiertos |
+| POST | `/api/lecturas/[processId]/respond` | sesión | `{ accept }`. Aceptar exige turno vigente (409 si no); rechazar, ser candidato pendiente |
+| POST | `/api/lecturas/[processId]/accept-open` | sesión | Toma un capítulo abierto; si otro ganó antes → 409 |
+| GET/POST | `/api/lecturas/link` | token firmado | Enlaces del correo: GET (`?t=`) solo muestra; POST `{ t }` responde. Token alterado o vencido → 400 |
+| GET/POST | `/api/notifications` | sesión | Mis avisos y no leídos; POST marca todos como leídos |
+| POST | `/api/cron/lecturas/tick` | `Bearer $RELAY_SECRET` | Aplica vencimientos, recupera pesos (una vez al día), purga correos y entrega hasta 20 correos |
+| POST | `/api/cron/lecturas/ack` | `Bearer $RELAY_SECRET` | `{ sent: [id], failed: [{ id, error }] }` |
+
+`requireUser` (`src/lib/session.ts`) acepta el Bearer token o la cookie `token`. El middleware protege `/lecturas`, salvo `/lecturas/responder` (enlace del correo). `/login` respeta `?redirect=` solo para rutas internas (`src/lib/redirect.ts`).
+
 ### Temas — administración (`/api/admin/topics`)
 | Método | Ruta | Rol | Descripción |
 |---|---|---|---|
@@ -244,6 +290,9 @@ Definidas en `.env` (no versionado). Claves usadas:
 | `JWT_SECRET` | Definida pero no utilizada por el código de autenticación actual (ver sección 6.3) |
 | `NODE_ENV` | Controla `secure` de la cookie y nivel de logging de Prisma |
 | `CRON_SECRET` | Secreto que Vercel Cron envía a `/api/cron/finalize-courses`. Hay que crearlo en Vercel; sin él el cron responde 401 |
+| `RELAY_SECRET` | Secreto compartido con el relé de Apps Script (`scripts/relay-lecturas/`) para `/api/cron/lecturas/*`. Sin él esos endpoints responden 401 |
+| `READING_LINK_SECRET` | Firma de los enlaces «Acepto / No acepto» de los correos. Sin ella los correos no traen enlaces y el estudiante responde con su sesión |
+| `APP_URL` | URL pública de la página (sin `/` final), usada en los enlaces de los correos |
 
 ## 8. Comandos y flujo de trabajo
 
@@ -258,6 +307,7 @@ npm start              # servir build de producción
 npm run lint            # Biome check
 npm run format           # Biome format --write
 npm run seed              # crea usuario admin (admin1@example.com / clave123) vía prisma/seed.js
+npm test                    # pruebas unitarias (Vitest) de src/lib/lecturas: sorteo, plazos y pesos
 ```
 
 ### Migraciones de base de datos

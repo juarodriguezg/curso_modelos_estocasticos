@@ -35,6 +35,9 @@ Las migraciones de base de datos **no** se aplican durante el build de Vercel: s
 | `CRON_SECRET` | Vercel (Production) | Sí, en producción | Vercel Cron la envía como `Authorization: Bearer …` a `/api/cron/finalize-courses`. Sin ella el cron responde 401 y los cursos no se finalizan solos. Genérala con `openssl rand -hex 32`. |
 | `NODE_ENV` | La define Vercel | No la definas a mano en Vercel | En producción activa la cookie `secure` y reduce el log de Prisma. |
 | `JWT_SECRET` | `.env` | No | Heredada; el código actual no la usa (ver manual técnico, sección 6.3). |
+| `RELAY_SECRET` | Vercel (Production) y propiedades del relé | Sí, para lecturas | Secreto compartido con el relé de Apps Script (sección 8.1). Sin ella los endpoints del relé responden 401 y no salen correos de lecturas. Genérala con `openssl rand -hex 32`. |
+| `READING_LINK_SECRET` | Vercel (Production) | Recomendada | Firma los enlaces «Acepto / No acepto» de los correos. Sin ella los correos no traen esos botones y el estudiante responde desde la página con su sesión. Genérala con `openssl rand -hex 32`; cambiarla invalida los enlaces ya enviados. |
+| `APP_URL` | Vercel (Production) | Sí, para lecturas | URL pública de la página sin `/` final (p. ej. `https://curso.vercel.app`); se usa en los enlaces de los correos. |
 
 Reglas:
 
@@ -217,6 +220,22 @@ curl -H "Authorization: Bearer VALOR_DE_CRON_SECRET" https://TU_DOMINIO/api/cron
 
 Responde `{"finalized":[...]}` con los cursos que finalizó; una lista vacía si no había ninguno. Sin el encabezado, responde 401.
 
+### 8.1 Relé de lecturas (Apps Script)
+
+El módulo de lecturas necesita un reloj de minutos, que el cron de Vercel Hobby no garantiza, y un remitente de correo. Ambos los pone un proyecto pequeño de Google Apps Script, `scripts/relay-lecturas/`: cada 5 minutos llama a `POST /api/cron/lecturas/tick`, envía con Gmail los correos que la página le entrega y los confirma en `/api/cron/lecturas/ack`.
+
+Instalación: sigue `scripts/relay-lecturas/README.md`, con la cuenta institucional que debe aparecer como remitente. Necesita `APP_URL` y `RELAY_SECRET` (el mismo valor que en Vercel) en las propiedades del script.
+
+Para probarlo a mano:
+
+```bash
+curl -X POST -H "Authorization: Bearer VALOR_DE_RELAY_SECRET" https://TU_DOMINIO/api/cron/lecturas/tick
+```
+
+Responde `{"advanced":…,"recovered":…,"purged":…,"emails":[…]}`. **Ojo:** los correos que devuelve quedan reservados 10 minutos; si no los envías, vuelven a la cola después.
+
+Si el relé se detiene, las reglas de turnos se siguen cumpliendo (se aplican al abrir la página), pero los avisos por correo se retrasan. El panel del curso (sección **Lectura**) muestra cuántos correos están por enviar y cuántos fallaron.
+
 ---
 
 ## 9. Verificación después de desplegar
@@ -226,6 +245,7 @@ Responde `{"finalized":[...]}` con los cursos que finalizó; una lista vacía si
 - [ ] Un estudiante ve sus temas y no ve los que su curso tiene ocultos.
 - [ ] *Settings → Cron Jobs* en Vercel muestra el cron, y la prueba con `curl` responde 200.
 - [ ] *Logs* de Vercel sin errores de Prisma en los primeros minutos.
+- [ ] Si se usan lecturas: en el relé, **Ejecuciones** muestra `tick` cada 5 minutos sin errores, y el panel del curso no muestra correos con error.
 
 ---
 
@@ -239,5 +259,7 @@ Responde `{"finalized":[...]}` con los cursos que finalizó; una lista vacía si
 | El preview de una rama falla pero producción no | El preview usa la misma base y la rama trae migraciones que aún no se aplicaron. | Esperado mientras la migración esté pendiente; no afecta a producción. |
 | El cron responde 401 | Falta `CRON_SECRET` en Production o se cambió sin redesplegar. | Defínela y haz *Redeploy*. |
 | Los cursos no se finalizan | El cron no corre (401, o no es el despliegue de producción) o el periodo tiene mal la fecha final. | Prueba el cron con `curl` y revisa las fechas en **Periodos**. |
-| `too many connections` en la base | Cada función de Vercel abre conexiones y el plan de la base tiene un límite bajo. | Usa el *connection pooler* del proveedor o añade `connection_limit=1` a `DATABASE_URL`. |
+| `too many connections` en la base | Cada función de Vercel abre conexiones y el plan de la base tiene un límite bajo (Aiven Free: 20, 3 reservadas). | Añade `connection_limit=2&pool_timeout=20` a la `DATABASE_URL` de Vercel o usa el *connection pooler* del proveedor. |
 | `pg_dump: server version mismatch` | Cliente más viejo que el servidor. | Sección 7. |
+| No llegan correos de lecturas | El relé no corre, falta `RELAY_SECRET`/`APP_URL`, o se agotó la cuota diaria de Gmail. | Revisa **Ejecuciones** del relé y el contador de correos del curso; prueba el tick con `curl` (sección 8.1). |
+| Los enlaces «Acepto / No acepto» dicen que no son válidos | Cambió `READING_LINK_SECRET`, o el turno ya venció o fue respondido. | Responder desde **Mis lecturas** con sesión. |

@@ -88,6 +88,35 @@ Controla qué temas ve cada grupo de estudiantes y permite crear temas nuevos.
   - Añadir/eliminar **enlaces y tareas** (título + URL) en la sección correspondiente.
   - Al terminar, haz clic en **"Guardar Cambios"**. Esto **reemplaza por completo** los bloques de contenido y enlaces existentes del tema por los que aparecen en pantalla en ese momento — revisa que todos los bloques que quieras conservar sigan visibles antes de guardar.
 
+### 4.5 Libros y lecturas
+
+El sorteo de lecturas reemplaza al formulario de Google: cada capítulo se sortea entre los estudiantes de un curso y ellos responden desde la página o desde el correo.
+
+**Libros** (`/admin/dashboard/libros`, pestaña **Libros**):
+1. **"+ Nuevo libro"**: nombre y enlace al libro (PDF o página).
+2. **"Capítulos"**: agrega cada capítulo con su nombre, página inicial, página final y orden. Los capítulos sirven para todos los cursos que usen el libro.
+
+**Lectura de un curso** (`/admin/dashboard/cursos` → el curso → sección **Lectura**):
+1. Elige el **libro del curso** y **"Guardar libro"**. No se puede cambiar después del primer sorteo.
+2. **Generar la lista:** **"Generar lista"** junto a un capítulo sortea tres candidatos y crea un **borrador**. Puedes **"Volver a sortear"** o **"Descartar"**.
+3. **Publicar:** **"Publicar"** fija los plazos y avisa al curso (en la página y por correo) y al primer candidato:
+   - 1.º: hasta las 11:59 p. m. del día de publicación;
+   - 2.º: hasta las 12:00 m. del día siguiente;
+   - 3.º: hasta las 6:00 p. m. de ese mismo día.
+
+   Si publicas después de las 8:00 p. m., la página te avisa que el primero tendrá poco plazo.
+4. **Turnos:** si el candidato del turno rechaza o deja vencer su plazo, el turno pasa al siguiente, que conserva su propio plazo. Si ninguno acepta, el capítulo queda **abierto 24 horas** para todo el curso y lo toma el primero que acepte. Si nadie lo toma, queda **cerrado** y puedes abrir una **"Nueva ronda"**.
+5. **Resultado:** cuando la lectura se presenta, marca **"Cumplió"** o **"No cumplió"**. «No cumplió» penaliza al estudiante y permite una nueva ronda del capítulo.
+6. **Pesos y faltas:** **"Ver pesos y faltas"** muestra el peso de cada estudiante en el sorteo.
+   - El peso baja al rechazar o dejar vencer el turno (×0,5), al aceptar una lectura (×0,7) y al no cumplir (×0,5).
+   - Se recupera poco a poco tras 3 semanas sin participar.
+   - Nadie repite como candidato hasta que todo el curso haya salido una vez.
+
+**Estudiantes** (enlace **"Mis lecturas"** en el menú, con el número de avisos sin leer):
+- Cuando es su turno ven **"Es tu turno"** con **Acepto** / **No acepto** y el plazo. Si están más abajo en la lista pueden rechazar por adelantado.
+- El correo del turno trae botones **Acepto** / **No acepto**. Abren una página donde confirman la respuesta, sin iniciar sesión.
+- Los capítulos abiertos aparecen con **"Tomar el capítulo"**.
+
 ## 5. Preguntas frecuentes
 
 **¿Por qué no veo un tema que un compañero de otro grupo sí ve?**
