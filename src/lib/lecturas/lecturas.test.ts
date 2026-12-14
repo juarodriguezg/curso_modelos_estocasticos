@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { WEIGHTS } from "./config";
 import { escapeHtml, lastNameFirst } from "./correos";
+import { normalizeDateTime, parseScheduleCsv } from "./importar";
 import { applyFactor, recoveredWeight } from "./pesos";
+import { CSV_TEMPLATE } from "./plantilla";
 import {
   endOfBogotaDay,
   parseBogotaLocal,
@@ -203,5 +205,69 @@ describe("correos", () => {
       }),
     ).toBe("Pérez Gil, Ana");
     expect(escapeHtml(`<b>"x"&`)).toBe("&lt;b&gt;&quot;x&quot;&amp;");
+  });
+});
+
+describe("importar cronograma (CSV de Planificación)", () => {
+  it("formatos de fecha de Sheets en español e ISO", () => {
+    expect(normalizeDateTime("18/07/2026 15:00:00")).toBe("2026-07-18T15:00");
+    expect(normalizeDateTime("8/7/2026 9:05")).toBe("2026-07-08T09:05");
+    expect(normalizeDateTime("2026-07-18 15:00")).toBe("2026-07-18T15:00");
+    expect(normalizeDateTime("")).toBe("");
+    expect(normalizeDateTime("mañana")).toBe("mañana");
+  });
+
+  it("lee la hoja Planificación exportada e ignora «Liberar al Curso»", () => {
+    const csv = [
+      "Nombre de Lectura,Fecha de Sorteo,Límite Elegido,Límite Primer Elegible,Límite Segundo Elegible,Liberar al Curso,Asunto del Correo Guía,URL Correo Guía,Fecha Límite Entrega Lectura",
+      "Día 1,18/07/2026 15:00:00,18/07/2026 17:00:00,18/07/2026 19:00:00,18/07/2026 21:00:00,18/07/2026 23:00:00,Asunto 1,https://docs.google.com/document/d/1AbCdEfGhIjKl/edit,24/07/2026 20:00:00",
+      "Inválida,25/07/2026 10:00:00,25/07/2026 09:00:00,25/07/2026 12:00:00,25/07/2026 18:00:00,26/07/2026 08:00:00,Asunto,https://docs.google.com/document/d/1AbCdEfGhIjKl/edit,27/07/2026 20:00:00",
+    ].join("\n");
+    const r = parseScheduleCsv(csv);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.ignoredColumns).toEqual(["Liberar al Curso"]);
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows[0].result.ok).toBe(true);
+    expect(r.rows[0].input.deliveryAt).toBe("2026-07-24T20:00");
+    expect(r.rows[1].result.ok).toBe(false);
+    expect(r.rows[1].line).toBe(3);
+  });
+
+  it("punto y coma y plazos vacíos → sugeridos", () => {
+    const r = parseScheduleCsv(
+      "Nombre de Lectura;Fecha de Sorteo\nSegunda;2027-02-09 08:00\n",
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows[0].input.winnerDeadline).toBe("2027-02-09T23:59");
+    expect(r.rows[0].input.deliveryAt).toBe("2027-02-15T20:00");
+    expect(r.rows[0].result.ok).toBe(true);
+  });
+
+  it("sin columnas obligatorias o vacío: error claro", () => {
+    expect(parseScheduleCsv("Lectura,Asunto\nX,Y").ok).toBe(false);
+    expect(parseScheduleCsv("Nombre de Lectura,Fecha de Sorteo\n").ok).toBe(
+      false,
+    );
+  });
+
+  it("la plantilla es válida", () => {
+    const r = parseScheduleCsv(CSV_TEMPLATE);
+    expect(r.ok && r.rows.every((x) => x.result.ok)).toBe(true);
+  });
+});
+
+describe("importar: fecha de sorteo inválida", () => {
+  it("un solo error si los plazos venían vacíos", () => {
+    const r = parseScheduleCsv(
+      "Nombre de Lectura,Fecha de Sorteo\nMala,30/02/2027 08:00\n",
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const res = r.rows[0].result;
+    expect(res.ok).toBe(false);
+    if (!res.ok)
+      expect(res.errors).toEqual(["Fecha vacía o inválida: Fecha del sorteo."]);
   });
 });

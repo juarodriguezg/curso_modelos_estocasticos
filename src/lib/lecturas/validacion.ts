@@ -57,7 +57,7 @@ export interface ReadingInput {
   guideDocUrl: string | null;
 }
 
-const DATE_FIELDS = [
+export const DATE_FIELDS = [
   ["drawAt", "Fecha del sorteo"],
   ["winnerDeadline", "Límite del elegido"],
   ["eligible1Deadline", "Límite del primer elegible"],

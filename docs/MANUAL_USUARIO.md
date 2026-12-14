@@ -104,6 +104,14 @@ Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cr
 
    Las fechas van en hora de Bogotá y deben ir en orden: sorteo < elegido < 1.er elegible < 2.º elegible < entrega.
 
+   **Todo el semestre de una vez:** **"Importar CSV"** lee un archivo con las mismas columnas de la hoja Planificación: *Nombre de Lectura, Fecha de Sorteo, Límite Elegido, Límite Primer Elegible, Límite Segundo Elegible, Fecha Límite Entrega Lectura, Asunto del Correo Guía, URL Correo Guía*.
+   - Se puede exportar la hoja actual como CSV tal cual; la columna *Liberar al Curso* se ignora.
+   - **"Plantilla CSV"** descarga un ejemplo.
+   - **Obligatorias:** solo el nombre y la fecha del sorteo. Los plazos vacíos toman los sugeridos.
+   - **Fechas:** `18/07/2026 15:00` (como las exporta Google Sheets) o `2026-07-18 15:00`. Separador: coma o punto y coma.
+   - **Vista previa:** antes de crear nada, la página muestra cada fila como **Se programará**, **Con errores** (con el motivo) o **Ya existe** (mismo nombre y fecha de sorteo en el curso o repetida en el archivo).
+   - **"Programar N lecturas"** crea solo las válidas. Volver a importar el mismo archivo no duplica nada.
+
 **Cómo avanza cada lectura** (automático, cada ~5 minutos):
 1. **Sorteo:** en su fecha, el sistema sortea un **ganador** y dos **elegibles** según el peso de cada estudiante.
    - El ganador recibe **«Fuiste seleccionado»** con los botones **Acepto / No acepto**.

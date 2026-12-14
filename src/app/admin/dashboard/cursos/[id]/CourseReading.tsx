@@ -1,8 +1,9 @@
 "use client";
 
-import { ExternalLink, Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ExternalLink, Pencil, Plus, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
+import { CSV_TEMPLATE } from "@/lib/lecturas/plantilla";
 import {
   parseBogotaLocal,
   suggestDeadlines,
@@ -142,6 +143,24 @@ const DATE_FIELDS: [keyof ReadingForm, string][] = [
   ["deliveryAt", "Entrega de la lectura"],
 ];
 
+interface ImportPreview {
+  rows: {
+    line: number;
+    name: string;
+    input: Record<string, string>;
+    status: "ok" | "error" | "duplicate";
+    messages: string[];
+  }[];
+  ignoredColumns: string[];
+  valid: number;
+}
+
+const IMPORT_LABEL = {
+  ok: "Se programará",
+  error: "Con errores",
+  duplicate: "Ya existe",
+} as const;
+
 // Lectura del curso (módulo 4.5): datos del libro, cronograma de sorteos con
 // plazos propios (antes la hoja "Planificación"), pesos y registro de eventos.
 export default function CourseReading({
@@ -158,6 +177,9 @@ export default function CourseReading({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [panel, setPanel] = useState<"none" | "weights" | "events">("none");
+  const [importCsv, setImportCsv] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const base = `/api/admin/courses/${courseId}/reading`;
 
@@ -272,6 +294,54 @@ export default function CourseReading({
       { method: "DELETE" },
       "Lectura eliminada",
     );
+  };
+
+  // Importar el cronograma desde un CSV: primero la vista previa, luego se
+  // confirma y se programan las filas válidas.
+  const previewCsv = async (file: File) => {
+    const csv = await file.text();
+    setBusy("import");
+    const { ok, data } = await adminFetch<ImportPreview>(
+      `${base}/readings/import`,
+      { method: "POST", body: JSON.stringify({ csv, commit: false }) },
+    );
+    setBusy(null);
+    if (fileRef.current) fileRef.current.value = "";
+    if (!ok) {
+      toast(data.error || "No se pudo leer el CSV", "error");
+      return;
+    }
+    setImportCsv(csv);
+    setPreview(data);
+  };
+
+  const confirmImport = async () => {
+    if (!importCsv) return;
+    const done = await call(
+      "import",
+      `${base}/readings/import`,
+      {
+        method: "POST",
+        body: JSON.stringify({ csv: importCsv, commit: true }),
+      },
+      `${preview?.valid ?? 0} lecturas programadas`,
+    );
+    if (done) {
+      setPreview(null);
+      setImportCsv(null);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const blob = new Blob([`﻿${CSV_TEMPLATE}\n`], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cronograma-lecturas.csv";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   if (!view) return null;
@@ -411,19 +481,155 @@ export default function CourseReading({
         >
           Cronograma de sorteos
         </h3>
-        {!readOnly && !form && (
-          <button
-            type="button"
-            className="btn btn-primary text-sm"
-            onClick={() => {
-              setEditingId(null);
-              setForm(EMPTY_READING);
-            }}
-          >
-            <Plus className="w-4 h-4" /> Nueva lectura
-          </button>
+        {!readOnly && !form && !preview && (
+          <div className="flex gap-2 flex-wrap">
+            <button
+              type="button"
+              className="btn btn-ghost text-sm"
+              onClick={downloadTemplate}
+            >
+              Plantilla CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-sm disabled:opacity-50"
+              disabled={busy === "import"}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Upload className="w-4 h-4" /> Importar CSV
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              aria-label="Archivo CSV del cronograma"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) previewCsv(file);
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary text-sm"
+              onClick={() => {
+                setEditingId(null);
+                setForm(EMPTY_READING);
+              }}
+            >
+              <Plus className="w-4 h-4" /> Nueva lectura
+            </button>
+          </div>
         )}
       </div>
+
+      {preview && (
+        <div
+          className="mb-4 p-4 border rounded-lg"
+          style={{
+            borderColor: "var(--color-accent)",
+            background: "var(--color-accent-soft)",
+          }}
+        >
+          <p
+            className="text-sm font-medium mb-1"
+            style={{ color: "var(--color-text-dark)" }}
+          >
+            Vista previa del CSV: {preview.valid} de {preview.rows.length}{" "}
+            lecturas se programarán
+          </p>
+          <p
+            className="text-xs mb-3"
+            style={{ color: "var(--color-text-medium)" }}
+          >
+            Fechas en hora de Bogotá. Los plazos vacíos toman los sugeridos.
+            {preview.ignoredColumns.length > 0 &&
+              ` Columnas ignoradas: ${preview.ignoredColumns.join(", ")}.`}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr
+                  className="text-left"
+                  style={{ color: "var(--color-text-muted)" }}
+                >
+                  <th className="py-1 pr-2">Línea</th>
+                  <th className="py-1 pr-2">Lectura</th>
+                  <th className="py-1 pr-2">Sorteo</th>
+                  <th className="py-1 pr-2">Elegido · 1.º · 2.º</th>
+                  <th className="py-1 pr-2">Entrega</th>
+                  <th className="py-1">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((r) => (
+                  <tr
+                    key={r.line}
+                    className="border-t align-top"
+                    style={{
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-text-dark)",
+                    }}
+                  >
+                    <td className="py-1 pr-2">{r.line}</td>
+                    <td className="py-1 pr-2">{r.name || "—"}</td>
+                    <td className="py-1 pr-2 whitespace-nowrap">
+                      {fmt(r.input.drawAt)}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {fmt(r.input.winnerDeadline)} ·{" "}
+                      {fmt(r.input.eligible1Deadline)} ·{" "}
+                      {fmt(r.input.eligible2Deadline)}
+                    </td>
+                    <td className="py-1 pr-2 whitespace-nowrap">
+                      {fmt(r.input.deliveryAt)}
+                    </td>
+                    <td
+                      className="py-1"
+                      style={{
+                        color:
+                          r.status === "ok"
+                            ? "var(--color-success)"
+                            : r.status === "error"
+                              ? "var(--color-error, #c62828)"
+                              : "var(--color-text-muted)",
+                      }}
+                    >
+                      <strong>{IMPORT_LABEL[r.status]}</strong>
+                      {r.messages.length > 0 && (
+                        <span style={{ color: "var(--color-text-medium)" }}>
+                          {" "}
+                          — {r.messages.join(" ")}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex gap-2 mt-3">
+            <button
+              type="button"
+              className="btn btn-primary text-sm disabled:opacity-50"
+              disabled={preview.valid === 0 || busy === "import"}
+              onClick={confirmImport}
+            >
+              Programar {preview.valid} lecturas
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost text-sm"
+              onClick={() => {
+                setPreview(null);
+                setImportCsv(null);
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       {form && (
         <form
