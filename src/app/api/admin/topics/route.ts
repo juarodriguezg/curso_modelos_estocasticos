@@ -18,7 +18,10 @@ export async function GET(req: NextRequest) {
       prisma.topic.findMany({
         where: unassigned ? { subjectId: null } : undefined,
         orderBy: { order: 'asc' },
-        include: { courseTopics: { where: { visible: false }, select: { courseId: true } } }
+        include: {
+          courseTopics: { where: { visible: false }, select: { courseId: true } },
+          subject: { select: { code: true, name: true } }
+        }
       }),
       prisma.course.findMany({
         where: { status: 'ACTIVE' },

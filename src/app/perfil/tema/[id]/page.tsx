@@ -24,6 +24,7 @@ export default function EditTopicPage({ params }: { params: Promise<{ id: string
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
+  const [subject, setSubject] = useState<{ id: string; code: string; name: string } | null>(null);
   const [contents, setContents] = useState<ContentItem[]>([]);
   const [links, setLinks] = useState<LinkItem[]>([]);
 
@@ -42,6 +43,7 @@ export default function EditTopicPage({ params }: { params: Promise<{ id: string
         const data = await res.json();
         setTitle(data.topic.title);
         setSlug(data.topic.slug);
+        setSubject(data.topic.subject);
         
         // Map fetched contents
         if (data.topic.contents) {
@@ -136,13 +138,19 @@ export default function EditTopicPage({ params }: { params: Promise<{ id: string
       <header className="bg-[var(--color-header)] text-[var(--color-text-light)] shadow-sm sticky top-0 z-10">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <button
-            onClick={() => router.push('/perfil')}
+            onClick={() => router.push(subject ? `/admin/dashboard/subjects/${subject.id}` : '/perfil')}
             className="flex items-center gap-2 hover:underline text-sm"
           >
             <ArrowLeft className="w-4 h-4" />
-            Volver al Perfil
+            {subject ? 'Volver a la asignatura' : 'Volver al Perfil'}
           </button>
-          <h1 className="text-xl font-semibold truncate max-w-lg">Editando: {title}</h1>
+          <div className="text-center min-w-0">
+            <h1 className="text-xl font-semibold truncate max-w-lg">Editando: {title}</h1>
+            {/* Identifica el tema sin ambigüedad aunque haya otro con el mismo título */}
+            <p className="text-xs opacity-80 truncate">
+              {subject ? `${subject.name} (${subject.code})` : 'Sin asignatura'} · /temas/{slug}
+            </p>
+          </div>
           <button
             onClick={handleSave}
             disabled={saving}

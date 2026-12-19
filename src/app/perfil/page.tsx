@@ -18,7 +18,7 @@ interface UserData {
 
 interface Topic {
   id: string; slug: string; title: string; parte: string | null; parentSlug: string | null;
-  subjectId: string | null; hiddenInCourses: string[];
+  subjectId: string | null; subject: { code: string; name: string } | null; hiddenInCourses: string[];
   visibleGroup1: boolean; visibleGroup2: boolean; order: number;
 }
 
@@ -388,7 +388,9 @@ export default function PerfilPage() {
                       <select className="w-full p-2 border rounded text-sm" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}
                         value={newTopicParent} onChange={e => setNewTopicParent(e.target.value)}>
                         <option value="">-- Tema padre (opcional, para subtemas) --</option>
-                        {topics.filter(t => !t.parentSlug).map(t => <option key={t.slug} value={t.slug}>{t.title}</option>)}
+                        {topics.filter(t => !t.parentSlug).map(t => (
+                          <option key={t.slug} value={t.slug}>{t.title} — {t.subject?.name ?? 'Sin asignatura'} (/temas/{t.slug})</option>
+                        ))}
                       </select>
                       <button type="submit" disabled={creatingTopic} className="btn btn-primary disabled:opacity-50">
                         {creatingTopic ? 'Guardando...' : 'Guardar Tema'}
@@ -450,7 +452,15 @@ function TopicRow({ topic, courses, onToggle, onToggleCourse, small }: {
     .filter(c => c.subjectId === topic.subjectId);
   return (
     <div className="flex items-center justify-between p-3 hover:opacity-90 transition">
-      <span className={`flex-1 ${small ? 'text-xs' : 'text-sm'}`} style={{ color: 'var(--color-text-dark)' }}>{topic.title}</span>
+      {/* Asignatura y slug: distinguen temas con el mismo título */}
+      <span className={`flex-1 ${small ? 'text-xs' : 'text-sm'}`} style={{ color: 'var(--color-text-dark)' }}>
+        {topic.title}{' '}
+        <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>/temas/{topic.slug}</span>{' '}
+        <span className="px-1.5 py-0.5 rounded text-[0.7rem] whitespace-nowrap" title={topic.subject?.name ?? 'Sin asignatura'}
+          style={{ background: 'var(--color-background)', color: 'var(--color-text-medium)' }}>
+          {topic.subject ? topic.subject.name : 'Sin asignatura'}
+        </span>
+      </span>
       <div className="flex gap-2 items-center">
         <a href={`/perfil/tema/${topic.id}`}
           className="px-2 py-1 rounded text-xs transition" style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }}>
