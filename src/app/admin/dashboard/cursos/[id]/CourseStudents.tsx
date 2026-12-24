@@ -3,6 +3,7 @@
 import { Pencil, Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import HelpTip from "@/components/ui/HelpTip";
 import { inputClass, inputStyle, labelClass } from "../../AdminShell";
 import { adminFetch } from "../../adminApi";
 
@@ -216,6 +217,7 @@ export default function CourseStudents({
           >
             Importar CSV (columnas Correo, Documento, Nombre, Apellidos):
           </label>
+          <HelpTip id="importarEstudiantes" />
           <input id="csv-file" name="csv" type="file" accept=".csv" />
           <button
             type="submit"
@@ -253,7 +255,11 @@ export default function CourseStudents({
                 <th className="py-2 pr-3">Estudiante</th>
                 <th className="py-2 pr-3">Documento</th>
                 <th className="py-2 pr-3">Monitor</th>
-                <th className="py-2 pr-3">Matrícula</th>
+                <th className="py-2 pr-3">
+                  <span className="inline-flex items-center gap-1">
+                    Matrícula <HelpTip id="matricula" />
+                  </span>
+                </th>
                 <th className="py-2">
                   <span className="sr-only">Acciones</span>
                 </th>

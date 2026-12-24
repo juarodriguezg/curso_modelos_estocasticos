@@ -4,6 +4,7 @@ import { ExternalLink, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import HelpTip from "@/components/ui/HelpTip";
 import {
   AdminShell,
   type Crumb,
@@ -217,7 +218,9 @@ export default function TopicEditorClient({ id }: { id: string }) {
               className="text-lg font-semibold"
               style={{ color: "var(--color-text-dark)" }}
             >
-              Bloques de contenido
+              <span className="inline-flex items-center gap-1.5">
+                Bloques de contenido <HelpTip id="bloquesContenido" />
+              </span>
             </h2>
             <div className="flex gap-2 flex-wrap">
               {(Object.keys(BLOCKS) as BlockType[]).map((t) => (
@@ -317,7 +320,9 @@ export default function TopicEditorClient({ id }: { id: string }) {
               className="text-lg font-semibold"
               style={{ color: "var(--color-text-dark)" }}
             >
-              Tareas y enlaces
+              <span className="inline-flex items-center gap-1.5">
+                Tareas y enlaces <HelpTip id="enlacesTema" />
+              </span>
             </h2>
             <button
               type="button"

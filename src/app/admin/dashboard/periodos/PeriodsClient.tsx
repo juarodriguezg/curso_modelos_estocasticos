@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import HelpTip from "@/components/ui/HelpTip";
 import { AdminShell, inputClass, inputStyle, labelClass } from "../AdminShell";
 import { adminFetch, type Period } from "../adminApi";
 
@@ -88,7 +89,11 @@ export default function PeriodsClient() {
   return (
     <AdminShell
       title="Periodos académicos"
-      subtitle="Los cursos heredan las fechas de su periodo."
+      subtitle={
+        <>
+          Los cursos heredan las fechas de su periodo. <HelpTip id="periodo" />
+        </>
+      }
       actions={
         <button
           type="button"

@@ -4,6 +4,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import HelpTip from "@/components/ui/HelpTip";
 import { generarSlug } from "@/lib/slug";
 import { AdminShell } from "./AdminShell";
 
@@ -120,7 +121,12 @@ export default function DashboardClient() {
   return (
     <AdminShell
       title="Asignaturas"
-      subtitle="Cada asignatura agrupa su temario. Los cursos (asignatura + periodo + grupo) se crean en la pestaña Cursos."
+      subtitle={
+        <>
+          Cada asignatura agrupa su temario. Los cursos (asignatura + periodo +
+          grupo) se crean en la pestaña Cursos. <HelpTip id="asignatura" />
+        </>
+      }
       actions={
         <button
           type="button"

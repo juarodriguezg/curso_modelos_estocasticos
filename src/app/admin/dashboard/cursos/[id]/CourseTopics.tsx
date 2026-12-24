@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import HelpTip from "@/components/ui/HelpTip";
 import { adminFetch } from "../../adminApi";
 
 interface CourseTopic {
@@ -111,7 +112,11 @@ export default function CourseTopics({
               >
                 <th className="py-2 pr-3">Tema</th>
                 <th className="py-2 pr-3">Visible</th>
-                <th className="py-2">Publicación</th>
+                <th className="py-2">
+                  <span className="inline-flex items-center gap-1">
+                    Publicación <HelpTip id="visibleCurso" />
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody>

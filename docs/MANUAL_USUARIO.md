@@ -43,6 +43,8 @@ Se entra desde **Perfil → Ir al panel** o por **Panel** en la barra superior (
 
 Las acciones que borran o que no se pueden deshacer (eliminar, finalizar, cancelar una lectura, «Cumplió», «No cumplió», rechazar una lectura…) piden confirmación en un cuadro con la explicación de lo que va a pasar. Las acciones destructivas tienen el botón en rojo. **Esc** o **Cancelar** cierran el cuadro sin hacer nada.
 
+**Íconos de ayuda «?»:** junto a los títulos y campos menos obvios hay un **?** que, al pulsarlo, explica en pocas líneas qué hace (asignaturas y cursos, periodos, sincronizar, ruta del tema, parte/capítulo/sección, asociar temas, visibilidad, bloques de contenido, enlaces, importar estudiantes, monitor y matrícula, finalizar/exportar/purgar y todo lo de lecturas). Se cierra con **Esc**, al pulsar fuera o al volver a pulsarlo.
+
 **El detalle de un curso** se divide en pestañas: **Estudiantes**, **Temas** y **Lecturas**. La pestaña queda en la dirección (`?tab=lecturas`), así que se puede guardar o compartir el enlace directo.
 
 ### 4.1 Cargar estudiantes (CSV)

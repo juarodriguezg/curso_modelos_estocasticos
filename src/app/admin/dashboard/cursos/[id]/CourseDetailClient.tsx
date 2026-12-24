@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import HelpTip from "@/components/ui/HelpTip";
 import { AdminShell, EmptyState, StatusBadge } from "../../AdminShell";
 import { adminFetch, type Course, type Period } from "../../adminApi";
 import CourseReading from "./CourseReading";
@@ -178,6 +179,7 @@ export default function CourseDetailClient({ courseId }: { courseId: string }) {
 
   const actions = (
     <>
+      <HelpTip id="cicloCurso" />
       {!readOnly && (
         <>
           <button
@@ -321,6 +323,7 @@ export default function CourseDetailClient({ courseId }: { courseId: string }) {
               style={{ borderColor: "var(--color-border)" }}
             >
               <div className="flex items-center gap-3 flex-wrap">
+                <HelpTip id="cicloCurso" />
                 <button
                   type="button"
                   className="btn btn-primary text-sm"

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import HelpTip from "@/components/ui/HelpTip";
 import { generarSlug } from "@/lib/slug";
 import { AdminShell, EmptyState } from "../../AdminShell";
 import SubjectCoursesPanel, { type SubjectCourse } from "./SubjectCoursesPanel";
@@ -380,7 +381,10 @@ export default function SubjectDetailClient({
                     className="block text-xs font-medium mb-1"
                     style={{ color: "var(--color-text-dark)" }}
                   >
-                    Slug <span aria-hidden="true">*</span>
+                    <span className="inline-flex items-center gap-1">
+                      Slug <span aria-hidden="true">*</span>
+                      <HelpTip id="rutaTema" />
+                    </span>
                   </label>
                   <input
                     id="nt-slug"
@@ -402,7 +406,9 @@ export default function SubjectDetailClient({
                     className="block text-xs font-medium mb-1"
                     style={{ color: "var(--color-text-dark)" }}
                   >
-                    Parte (opcional)
+                    <span className="inline-flex items-center gap-1">
+                      Parte (opcional) <HelpTip id="jerarquiaTemas" />
+                    </span>
                   </label>
                   <select
                     id="nt-parte"
@@ -941,7 +947,9 @@ function AssignTopicsModal({
             className="text-lg font-semibold"
             style={{ color: "var(--color-text-dark)" }}
           >
-            Asociar temas existentes
+            <span className="inline-flex items-center gap-1.5">
+              Asociar temas existentes <HelpTip id="asociarTemas" />
+            </span>
           </h2>
           <button
             type="button"

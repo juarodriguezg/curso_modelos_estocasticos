@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/Toast";
+import HelpTip from "@/components/ui/HelpTip";
 import { generarSlug } from "@/lib/slug";
 import {
   AdminShell,
@@ -177,6 +178,7 @@ export default function TopicsClient() {
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" /> Sincronizar
           </button>
+          <HelpTip id="sincronizarTemas" />
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
@@ -214,7 +216,9 @@ export default function TopicsClient() {
           </div>
           <div>
             <label htmlFor="t-slug" className={labelClass}>
-              Ruta (/temas/…)
+              <span className="inline-flex items-center gap-1">
+                Ruta (/temas/…) <HelpTip id="rutaTema" />
+              </span>
             </label>
             <input
               id="t-slug"
@@ -227,7 +231,9 @@ export default function TopicsClient() {
           </div>
           <div>
             <label htmlFor="t-parte" className={labelClass}>
-              Parte (opcional)
+              <span className="inline-flex items-center gap-1">
+                Parte (opcional) <HelpTip id="jerarquiaTemas" />
+              </span>
             </label>
             <select
               id="t-parte"
@@ -323,6 +329,7 @@ export default function TopicsClient() {
           Los botones de color muestran en qué cursos se ve cada tema; un clic
           lo oculta o lo muestra.
         </span>
+        <HelpTip id="visibilidadTemas" />
       </div>
 
       {topics === null ? (
