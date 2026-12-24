@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { assertCourseWritable } from "@/lib/courses";
+import { scheduleWarnings } from "@/lib/lecturas/advertencias";
+import { scheduleContext } from "@/lib/lecturas/contexto";
 import { parseScheduleCsv } from "@/lib/lecturas/importar";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
@@ -52,7 +54,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     select: { name: true, drawAt: true },
   });
   const seen = new Set(existing.map((r) => key(r.name, r.drawAt)));
-  const now = new Date();
+  const ctx = await scheduleContext(id);
 
   const rows = parsed.rows.map((row) => {
     if (!row.result.ok) {
@@ -75,15 +77,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       };
     }
     seen.add(k);
-    const messages: string[] = [];
-    if (row.result.data.drawAt <= now) {
-      messages.push(
-        "La fecha del sorteo ya pasó: se lanzará en el próximo tick si sus plazos siguen vigentes",
-      );
-    }
-    if (!row.result.data.guideDocUrl || !row.result.data.guideSubject) {
-      messages.push("Sin correo guía");
-    }
+    const messages = ctx.period
+      ? scheduleWarnings(row.result.data, ctx.period)
+      : [];
     return {
       line: row.line,
       name: row.name,
@@ -106,6 +102,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   return NextResponse.json({
     rows: rows.map(({ data: _data, ...r }) => r),
     ignoredColumns: parsed.ignoredColumns,
+    warnings: ctx.warnings,
     valid: valid.length,
     created,
   });

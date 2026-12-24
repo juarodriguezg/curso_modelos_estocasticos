@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { assertCourseWritable } from "@/lib/courses";
+import { scheduleWarnings } from "@/lib/lecturas/advertencias";
+import { scheduleContext } from "@/lib/lecturas/contexto";
 import { parseReadingInput } from "@/lib/lecturas/validacion";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
@@ -52,7 +54,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
       { status: 409 },
     );
   }
-  return NextResponse.json({ ok: true });
+  const ctx = await scheduleContext(id);
+  const warnings = [
+    ...(ctx.period ? scheduleWarnings(parsed.data, ctx.period) : []),
+    ...ctx.warnings,
+  ];
+  return NextResponse.json({ ok: true, warnings });
 }
 
 // DELETE - Quita una lectura del cronograma si nunca se sorteó.

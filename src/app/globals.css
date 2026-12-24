@@ -176,6 +176,13 @@ body {
   box-shadow: var(--shadow-md);
 }
 
+/* Botones de cabecera: más compactos en pantallas angostas. */
+@media (max-width: 639px) {
+  .btn-compact {
+    padding: 0.5rem 0.6rem;
+  }
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--color-text-medium);
@@ -230,10 +237,12 @@ body {
 }
 
 /* ===== Toast ===== */
+/* Abajo a la derecha: arriba tapaba los botones de la cabecera. */
 .toast-container {
   position: fixed;
-  top: 1.5rem;
+  bottom: 1.5rem;
   right: 1.5rem;
+  max-width: calc(100vw - 3rem);
   z-index: 9999;
   display: flex;
   flex-direction: column;

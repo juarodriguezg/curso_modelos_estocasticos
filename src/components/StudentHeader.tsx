@@ -89,7 +89,7 @@ export default function StudentHeader({ title }: { title: string }) {
                 key={l.href}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
-                className="btn btn-ghost text-sm relative"
+                className="btn btn-ghost btn-compact text-sm relative"
                 style={active ? { color: "var(--color-accent)" } : undefined}
                 title={l.label}
               >
@@ -110,7 +110,7 @@ export default function StudentHeader({ title }: { title: string }) {
           <button
             type="button"
             onClick={toggleDark}
-            className="btn btn-ghost p-2"
+            className="btn btn-ghost btn-compact"
             aria-label={dark ? "Activar modo claro" : "Activar modo oscuro"}
             title={dark ? "Modo claro" : "Modo oscuro"}
           >
@@ -119,7 +119,7 @@ export default function StudentHeader({ title }: { title: string }) {
           <button
             type="button"
             onClick={() => logout()}
-            className="btn btn-ghost text-sm"
+            className="btn btn-ghost btn-compact text-sm"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">Salir</span>

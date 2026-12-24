@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import {
@@ -22,6 +23,7 @@ interface SubjectOption {
 // Listado y alta de cursos: asignatura + periodo + grupo (RF-CUR-01, RF-CUR-06).
 export default function CoursesClient() {
   const { toast } = useToast();
+  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -68,19 +70,21 @@ export default function CoursesClient() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const { ok, data } = await adminFetch("/api/admin/courses", {
-      method: "POST",
-      body: JSON.stringify(form),
-    });
+    const { ok, data } = await adminFetch<{ course: Course }>(
+      "/api/admin/courses",
+      {
+        method: "POST",
+        body: JSON.stringify(form),
+      },
+    );
     setSaving(false);
     if (!ok) {
       toast(data.error || "Error al crear el curso", "error");
       return;
     }
-    toast("Curso creado", "success");
-    setShowForm(false);
-    setForm({ subjectId: "", periodId: "", group: "" });
-    load();
+    // Lo siguiente siempre es matricular estudiantes: se abre el curso.
+    toast("Curso creado: ahora agrega sus estudiantes", "success");
+    router.push(`/admin/dashboard/cursos/${data.course.id}`);
   };
 
   return (
@@ -288,7 +292,7 @@ export default function CoursesClient() {
                   style={{ color: "var(--color-text-muted)" }}
                 >
                   {c.period.startDate} a {c.period.endDate} · {c.activeStudents}{" "}
-                  estudiantes
+                  {c.activeStudents === 1 ? "estudiante" : "estudiantes"}
                   {c.purgedAt ? " · purgado" : ""}
                 </p>
               </Link>

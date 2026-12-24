@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { assertCourseWritable } from "@/lib/courses";
+import { scheduleWarnings } from "@/lib/lecturas/advertencias";
+import { scheduleContext } from "@/lib/lecturas/contexto";
 import { parseReadingInput } from "@/lib/lecturas/validacion";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
@@ -29,17 +31,11 @@ export async function POST(req: NextRequest, { params }: Params) {
       { status: 400 },
     );
   }
-  const warnings: string[] = [];
-  if (parsed.data.drawAt <= new Date()) {
-    warnings.push(
-      "La fecha del sorteo ya pasó: se lanzará en el próximo tick si sus plazos siguen vigentes.",
-    );
-  }
-  if (!parsed.data.guideDocUrl || !parsed.data.guideSubject) {
-    warnings.push(
-      "Sin correo guía: al asignarse solo se enviará la confirmación.",
-    );
-  }
+  const ctx = await scheduleContext(id);
+  const warnings = [
+    ...(ctx.period ? scheduleWarnings(parsed.data, ctx.period) : []),
+    ...ctx.warnings,
+  ];
   const reading = await prisma.reading.create({
     data: { courseId: id, ...parsed.data },
   });

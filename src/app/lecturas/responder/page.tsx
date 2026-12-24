@@ -122,18 +122,29 @@ export default function ResponderPage() {
                   : "Registramos tu rechazo; el turno pasa al siguiente candidato."}
               </p>
             ) : info.canAct ? (
-              <button
-                type="button"
-                className="btn btn-primary mt-4 disabled:opacity-50"
-                disabled={sending}
-                onClick={confirm}
-              >
-                {sending
-                  ? "Enviando..."
-                  : accept
-                    ? "Confirmar: acepto"
-                    : "Confirmar: no acepto"}
-              </button>
+              <>
+                {!accept && (
+                  <p
+                    className="text-sm mt-4"
+                    style={{ color: "var(--color-text-medium)" }}
+                  >
+                    Si rechazas, el turno pasa al siguiente candidato y tu peso
+                    en los próximos sorteos de este curso baja a la mitad.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary mt-4 disabled:opacity-50"
+                  disabled={sending}
+                  onClick={confirm}
+                >
+                  {sending
+                    ? "Enviando..."
+                    : accept
+                      ? "Confirmar: acepto"
+                      : "Confirmar: no acepto"}
+                </button>
+              </>
             ) : (
               <p
                 className="text-sm mt-4"

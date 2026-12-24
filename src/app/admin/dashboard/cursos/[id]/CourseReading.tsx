@@ -4,6 +4,7 @@ import { ExternalLink, Pencil, Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { type ConfirmOptions, useConfirm } from "@/components/ui/ConfirmDialog";
+import { courseScheduleWarnings } from "@/lib/lecturas/advertencias";
 import { CSV_TEMPLATE } from "@/lib/lecturas/plantilla";
 import {
   parseBogotaLocal,
@@ -153,6 +154,7 @@ interface ImportPreview {
     messages: string[];
   }[];
   ignoredColumns: string[];
+  warnings?: string[];
   valid: number;
 }
 
@@ -534,6 +536,26 @@ export default function CourseReading({
           </div>
         )}
       </div>
+
+      {/* Antes de programar: libro guardado y al menos 3 estudiantes. */}
+      {!readOnly &&
+        courseScheduleWarnings({
+          hasSettings: !!view.settings,
+          activeStudents: view.participants.length,
+        }).map((w) => (
+          <p
+            key={w}
+            role="note"
+            className="text-sm mb-3 p-3 rounded-lg border-l-4"
+            style={{
+              borderColor: "var(--color-warning)",
+              background: "var(--color-accent-soft)",
+              color: "var(--color-text-dark)",
+            }}
+          >
+            {w}
+          </p>
+        ))}
 
       {preview && (
         <div

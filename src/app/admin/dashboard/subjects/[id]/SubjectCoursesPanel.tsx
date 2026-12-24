@@ -63,7 +63,8 @@ export default function SubjectCoursesPanel({
                     className="block text-xs"
                     style={{ color: "var(--color-text-muted)" }}
                   >
-                    {c.startDate} a {c.endDate} · {c.activeStudents} estudiantes
+                    {c.startDate} a {c.endDate} · {c.activeStudents}{" "}
+                    {c.activeStudents === 1 ? "estudiante" : "estudiantes"}
                   </span>
                 </span>
                 <StatusBadge status={c.status} />

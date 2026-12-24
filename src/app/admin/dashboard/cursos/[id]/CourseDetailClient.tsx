@@ -238,7 +238,10 @@ export default function CourseDetailClient({ courseId }: { courseId: string }) {
         <>
           {course.subject.code} · {course.period.name} ·{" "}
           {course.period.startDate} a {course.period.endDate} ·{" "}
-          {course.activeStudents} estudiantes activos
+          {course.activeStudents}{" "}
+          {course.activeStudents === 1
+            ? "estudiante activo"
+            : "estudiantes activos"}
           {readOnly && (
             <span
               className="block mt-1"

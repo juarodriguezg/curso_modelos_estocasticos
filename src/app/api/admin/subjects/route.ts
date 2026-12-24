@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     if (existing) {
       return NextResponse.json(
         { error: `Ya existe una asignatura con el código "${code}"` },
-        { status: 400 },
+        { status: 409 },
       );
     }
 

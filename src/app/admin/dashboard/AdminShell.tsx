@@ -113,12 +113,13 @@ export function AdminFrame({
             className="text-base sm:text-lg font-semibold whitespace-nowrap"
             style={{ color: "var(--color-header)" }}
           >
-            Panel de administración
+            <span className="sm:hidden">Panel</span>
+            <span className="hidden sm:inline">Panel de administración</span>
           </Link>
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Link
               href="/"
-              className="btn btn-ghost text-sm"
+              className="btn btn-ghost btn-compact text-sm"
               title="Ver el sitio como estudiante"
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -126,7 +127,7 @@ export function AdminFrame({
             </Link>
             <Link
               href="/perfil"
-              className="btn btn-ghost text-sm"
+              className="btn btn-ghost btn-compact text-sm"
               title="Mi perfil"
             >
               <User className="w-4 h-4" aria-hidden="true" />
@@ -137,7 +138,7 @@ export function AdminFrame({
             <button
               type="button"
               onClick={toggleDark}
-              className="btn btn-ghost p-2"
+              className="btn btn-ghost btn-compact"
               aria-label={dark ? "Activar modo claro" : "Activar modo oscuro"}
               title={dark ? "Modo claro" : "Modo oscuro"}
             >
@@ -146,7 +147,7 @@ export function AdminFrame({
             <button
               type="button"
               onClick={() => logout()}
-              className="btn btn-ghost text-sm"
+              className="btn btn-ghost btn-compact text-sm"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
               <span className="hidden sm:inline">Salir</span>

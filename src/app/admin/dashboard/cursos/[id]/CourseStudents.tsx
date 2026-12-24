@@ -292,17 +292,28 @@ export default function CourseStudents({
                     />
                   </td>
                   <td className="py-2 pr-3">
-                    <button
-                      type="button"
-                      disabled={readOnly}
-                      className="btn btn-ghost text-xs disabled:opacity-50"
-                      onClick={() => update(s, { active: !s.active })}
-                      aria-label={`${s.active ? "Desactivar" : "Reactivar"} la matrícula de ${s.user.name}`}
-                    >
-                      {s.active
-                        ? "Activa · desactivar"
-                        : "Inactiva · reactivar"}
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className="text-xs font-medium"
+                        style={{
+                          color: s.active
+                            ? "var(--color-success)"
+                            : "var(--color-text-muted)",
+                        }}
+                      >
+                        {s.active ? "Activa" : "Inactiva"}
+                      </span>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-xs py-1 px-2"
+                          onClick={() => update(s, { active: !s.active })}
+                          aria-label={`${s.active ? "Desactivar" : "Reactivar"} la matrícula de ${s.user.name}`}
+                        >
+                          {s.active ? "Desactivar" : "Reactivar"}
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2 text-right">
                     {!readOnly && (

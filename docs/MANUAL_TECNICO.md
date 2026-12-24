@@ -241,9 +241,9 @@ Todo endpoint que modifica un curso llama a `assertCourseWritable` (409 si está
 | Método | Ruta | Auth | Descripción |
 |---|---|---|---|
 | GET/PUT | `/api/admin/courses/[id]/reading` | admin | Vista de la lectura del curso (datos, cronograma, pesos, registro, correos). PUT `{ bookName, bookUrl, passagesUrl?, guidelinesUrl?, groupEmail? }` |
-| POST | `/api/admin/courses/[id]/reading/readings` | admin | Programa una lectura: `{ name, drawAt, winnerDeadline, eligible1Deadline, eligible2Deadline, deliveryAt, guideSubject?, guideDocUrl? }`, fechas `AAAA-MM-DDTHH:mm` en hora de Bogotá |
-| POST | `/api/admin/courses/[id]/reading/readings/import` | admin | Cronograma desde CSV (columnas de la hoja Planificación; lector en `src/lib/lecturas/importar.ts`): `{ csv, commit }`. `commit: false` devuelve la vista previa por fila (`ok`, `error`, `duplicate`); `commit: true` crea las válidas. Máximo 200 filas y 200 KB |
-| PUT/DELETE | `/api/admin/courses/[id]/reading/readings/[rid]` | admin | Editar solo mientras está programada; eliminar solo si nunca se sorteó (409 en otro caso) |
+| POST | `/api/admin/courses/[id]/reading/readings` | admin | Programa una lectura: `{ name, drawAt, winnerDeadline, eligible1Deadline, eligible2Deadline, deliveryAt, guideSubject?, guideDocUrl? }`, fechas `AAAA-MM-DDTHH:mm` en hora de Bogotá. Responde `{ id, warnings }`: fuera del periodo (RF-CUR-07), sorteo ya pasado, sin correo guía, sin datos del libro, menos de 3 estudiantes activos (`src/lib/lecturas/advertencias.ts`) |
+| POST | `/api/admin/courses/[id]/reading/readings/import` | admin | Cronograma desde CSV (columnas de la hoja Planificación; lector en `src/lib/lecturas/importar.ts`): `{ csv, commit }`. `commit: false` devuelve la vista previa por fila (`ok`, `error`, `duplicate`); `commit: true` crea las válidas. Cada fila trae sus avisos en `messages` y los del curso van en `warnings`. Máximo 200 filas y 200 KB |
+| PUT/DELETE | `/api/admin/courses/[id]/reading/readings/[rid]` | admin | Editar solo mientras está programada (responde `{ ok, warnings }`); eliminar solo si nunca se sorteó (409 en otro caso) |
 | POST | `/api/admin/courses/[id]/reading/readings/[rid]/actions` | admin | `{ action }`: `launch` (sortear ahora), `open` (abrir al curso), `cancel`, `completed`, `failed` |
 | GET | `/api/lecturas` | sesión | Mis cursos con lectura: datos del libro, cronograma, mi turno, lecturas abiertas |
 | POST | `/api/lecturas/[readingId]/respond` | sesión | `{ accept }`. Solo cuenta si es su turno (409 si no; queda en el registro) |

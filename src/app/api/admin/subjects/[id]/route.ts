@@ -127,7 +127,7 @@ export async function PUT(
     if (codeOwner && codeOwner.id !== id) {
       return NextResponse.json(
         { error: `Ya existe otra asignatura con el código "${code}"` },
-        { status: 400 },
+        { status: 409 },
       );
     }
 
@@ -140,7 +140,7 @@ export async function PUT(
     if (slugOwner && slugOwner.id !== id) {
       return NextResponse.json(
         { error: `Ya existe otra asignatura con el slug "${slug}"` },
-        { status: 400 },
+        { status: 409 },
       );
     }
 
