@@ -106,6 +106,9 @@ Notas:
 Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cronograma, los sorteos, las respuestas y los correos se manejan desde la página.
 
 **Configurar el curso** (`/admin/dashboard/cursos` → el curso → pestaña **Lecturas**):
+
+Mientras falte algo, arriba de la pestaña aparece **«Preparar las lecturas de este curso»** con tres pasos: al menos 3 estudiantes activos, datos del libro y cronograma. Cada paso pendiente tiene su botón (**Ir a Estudiantes**, **Completar**, **Nueva lectura**, **Importar CSV**). Cuando los tres están listos, la lista desaparece. Los íconos **?** junto a los títulos y campos explican en pocas líneas qué hace cada cosa (cómo avanza una lectura, plazos, correo guía, pesos…).
+
 1. Completa los datos y pulsa **"Guardar datos"**:
    - **libro del curso** y **enlace al PDF del libro**;
    - **archivo de pasajes** y **lineamientos operativos** (aparecen en el anuncio ME01);
@@ -117,7 +120,7 @@ Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cr
 
    Las fechas van en hora de Bogotá y deben ir en orden: sorteo < elegido < 1.er elegible < 2.º elegible < entrega.
 
-   **Avisos (no impiden programar):** la página avisa si la lectura queda **fuera de las fechas del periodo**, si la fecha del sorteo ya pasó o si falta el correo guía. Encima del cronograma aparece además un aviso mientras falten los **datos del libro** o el curso tenga **menos de 3 estudiantes activos**: con menos de 3 el sorteo no se hace y la lectura queda como *No se lanzó* (el motivo queda en el **Registro de eventos**).
+   **Avisos (no impiden programar):** la página avisa si la lectura queda **fuera de las fechas del periodo**, si la fecha del sorteo ya pasó o si falta el correo guía. La lista de pasos de arriba recuerda además los **datos del libro** y el mínimo de **3 estudiantes activos**: con menos de 3 el sorteo no se hace y la lectura queda como *No se lanzó* (el motivo queda en el **Registro de eventos**).
 
    **Todo el semestre de una vez:** **"Importar CSV"** lee un archivo con las mismas columnas de la hoja Planificación: *Nombre de Lectura, Fecha de Sorteo, Límite Elegido, Límite Primer Elegible, Límite Segundo Elegible, Fecha Límite Entrega Lectura, Asunto del Correo Guía, URL Correo Guía*.
    - Se puede exportar la hoja actual como CSV tal cual; la columna *Liberar al Curso* se ignora.

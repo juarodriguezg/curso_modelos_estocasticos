@@ -431,7 +431,11 @@ export default function CourseDetailClient({ courseId }: { courseId: string }) {
               <CourseTopics courseId={courseId} readOnly={readOnly} />
             )}
             {tab === "lecturas" && (
-              <CourseReading courseId={courseId} readOnly={readOnly} />
+              <CourseReading
+                courseId={courseId}
+                readOnly={readOnly}
+                onGoToStudents={() => selectTab("estudiantes")}
+              />
             )}
           </div>
         </>

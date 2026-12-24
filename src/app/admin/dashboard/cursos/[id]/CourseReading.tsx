@@ -1,10 +1,18 @@
 "use client";
 
-import { ExternalLink, Pencil, Plus, Upload } from "lucide-react";
+import {
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Upload,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { type ConfirmOptions, useConfirm } from "@/components/ui/ConfirmDialog";
-import { courseScheduleWarnings } from "@/lib/lecturas/advertencias";
+import HelpTip from "@/components/ui/HelpTip";
+import { CANDIDATES_PER_DRAW } from "@/lib/lecturas/config";
 import { CSV_TEMPLATE } from "@/lib/lecturas/plantilla";
 import {
   parseBogotaLocal,
@@ -173,9 +181,11 @@ const IMPORT_LABEL = {
 export default function CourseReading({
   courseId,
   readOnly,
+  onGoToStudents,
 }: {
   courseId: string;
   readOnly: boolean;
+  onGoToStudents?: () => void;
 }) {
   const { toast } = useToast();
   const { confirm, dialog } = useConfirm();
@@ -367,7 +377,9 @@ export default function CourseReading({
         className="text-lg font-semibold mb-1"
         style={{ color: "var(--color-text-dark)" }}
       >
-        Lectura
+        <span className="inline-flex items-center gap-1.5">
+          Lectura <HelpTip id="comoAvanza" />
+        </span>
       </h2>
       <p className="text-xs mb-4" style={{ color: "var(--color-text-muted)" }}>
         Cada lectura del cronograma se sortea sola en su fecha: se elige un
@@ -375,6 +387,25 @@ export default function CourseReading({
         acepta, se abre al curso hasta el inicio del siguiente sorteo. Máximo 2
         sorteos activos a la vez.
       </p>
+
+      {!readOnly && (
+        <SetupChecklist
+          activeStudents={view.participants.length}
+          hasBook={!!view.settings}
+          scheduled={
+            view.readings.filter((r) => r.status !== "CANCELLED").length
+          }
+          onStudents={onGoToStudents}
+          onBook={() => document.getElementById("rs-book")?.focus()}
+          onNewReading={() => {
+            setEditingId(null);
+            setForm(EMPTY_READING);
+            // El formulario está más abajo: se lleva el foco (y la vista) a él.
+            setTimeout(() => document.getElementById("rd-name")?.focus(), 0);
+          }}
+          onImport={() => fileRef.current?.click()}
+        />
+      )}
 
       {/* Datos del curso */}
       <form
@@ -384,7 +415,9 @@ export default function CourseReading({
       >
         <div>
           <label htmlFor="rs-book" className={labelClass}>
-            Libro del curso
+            <span className="inline-flex items-center gap-1">
+              Libro del curso <HelpTip id="lecturaDatos" />
+            </span>
           </label>
           <input
             id="rs-book"
@@ -449,7 +482,9 @@ export default function CourseReading({
         </div>
         <div>
           <label htmlFor="rs-group" className={labelClass}>
-            Correo del grupo (lista del curso)
+            <span className="inline-flex items-center gap-1">
+              Correo del grupo (lista del curso) <HelpTip id="correoGrupo" />
+            </span>
           </label>
           <input
             id="rs-group"
@@ -493,7 +528,9 @@ export default function CourseReading({
           className="text-base font-semibold"
           style={{ color: "var(--color-text-dark)" }}
         >
-          Cronograma de sorteos
+          <span className="inline-flex items-center gap-1.5">
+            Cronograma de sorteos <HelpTip id="sortearAhora" />
+          </span>
         </h3>
         {!readOnly && !form && !preview && (
           <div className="flex gap-2 flex-wrap">
@@ -537,26 +574,6 @@ export default function CourseReading({
         )}
       </div>
 
-      {/* Antes de programar: libro guardado y al menos 3 estudiantes. */}
-      {!readOnly &&
-        courseScheduleWarnings({
-          hasSettings: !!view.settings,
-          activeStudents: view.participants.length,
-        }).map((w) => (
-          <p
-            key={w}
-            role="note"
-            className="text-sm mb-3 p-3 rounded-lg border-l-4"
-            style={{
-              borderColor: "var(--color-warning)",
-              background: "var(--color-accent-soft)",
-              color: "var(--color-text-dark)",
-            }}
-          >
-            {w}
-          </p>
-        ))}
-
       {preview && (
         <div
           className="mb-4 p-4 border rounded-lg"
@@ -569,8 +586,8 @@ export default function CourseReading({
             className="text-sm font-medium mb-1"
             style={{ color: "var(--color-text-dark)" }}
           >
-            Vista previa del CSV: {preview.valid} de {preview.rows.length}{" "}
-            lecturas se programarán
+            <HelpTip id="cronogramaCsv" /> Vista previa del CSV: {preview.valid}{" "}
+            de {preview.rows.length} lecturas se programarán
           </p>
           <p
             className="text-xs mb-3"
@@ -691,7 +708,10 @@ export default function CourseReading({
           {DATE_FIELDS.map(([key, label]) => (
             <div key={key}>
               <label htmlFor={`rd-${key}`} className={labelClass}>
-                {label}
+                <span className="inline-flex items-center gap-1">
+                  {label}
+                  {key === "drawAt" && <HelpTip id="plazos" />}
+                </span>
               </label>
               <input
                 id={`rd-${key}`}
@@ -710,7 +730,9 @@ export default function CourseReading({
           ))}
           <div>
             <label htmlFor="rd-subject" className={labelClass}>
-              Asunto del correo guía
+              <span className="inline-flex items-center gap-1">
+                Asunto del correo guía <HelpTip id="correoGuia" />
+              </span>
             </label>
             <input
               id="rd-subject"
@@ -1011,6 +1033,13 @@ export default function CourseReading({
 
       {panel === "weights" && (
         <div className="overflow-x-auto mt-3">
+          <p
+            className="text-xs mb-2 inline-flex items-center gap-1"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            A mayor peso, más probable salir en el sorteo.{" "}
+            <HelpTip id="pesos" />
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr
@@ -1078,6 +1107,138 @@ export default function CourseReading({
         </ul>
       )}
       {dialog}
+    </section>
+  );
+}
+
+// Pasos para dejar listo el curso antes del primer sorteo. Desaparece cuando
+// los tres están completos; el resto del semestre corre solo.
+function SetupChecklist({
+  activeStudents,
+  hasBook,
+  scheduled,
+  onStudents,
+  onBook,
+  onNewReading,
+  onImport,
+}: {
+  activeStudents: number;
+  hasBook: boolean;
+  scheduled: number;
+  onStudents?: () => void;
+  onBook: () => void;
+  onNewReading: () => void;
+  onImport: () => void;
+}) {
+  const enoughStudents = activeStudents >= CANDIDATES_PER_DRAW;
+  if (enoughStudents && hasBook && scheduled > 0) return null;
+
+  const steps = [
+    {
+      done: enoughStudents,
+      title: "Estudiantes matriculados",
+      detail: enoughStudents
+        ? plural(activeStudents, "estudiante activo", "estudiantes activos")
+        : `Hay ${activeStudents}; cada sorteo necesita al menos ${CANDIDATES_PER_DRAW} estudiantes activos. Si no los hay en la fecha, el sorteo se omite.`,
+      actions: onStudents
+        ? [{ label: "Ir a Estudiantes", run: onStudents }]
+        : [],
+    },
+    {
+      done: hasBook,
+      title: "Datos del libro",
+      detail: hasBook
+        ? "Guardados"
+        : "Nombre y enlace al PDF: salen en el anuncio de cada sorteo.",
+      actions: [{ label: "Completar", run: onBook }],
+    },
+    {
+      done: scheduled > 0,
+      title: "Cronograma de sorteos",
+      detail:
+        scheduled > 0
+          ? plural(scheduled, "lectura programada", "lecturas programadas")
+          : "Una por lectura del semestre, o todas de una vez con un CSV.",
+      actions: [
+        { label: "Nueva lectura", run: onNewReading },
+        { label: "Importar CSV", run: onImport },
+      ],
+    },
+  ];
+
+  return (
+    <section
+      aria-label="Preparar las lecturas de este curso"
+      className="mb-6 p-4 rounded-lg border"
+      style={{
+        borderColor: "var(--color-accent)",
+        background: "var(--color-accent-soft)",
+      }}
+    >
+      <p
+        className="text-sm font-semibold mb-3"
+        style={{ color: "var(--color-text-dark)" }}
+      >
+        Preparar las lecturas de este curso
+      </p>
+      <ol className="space-y-3">
+        {steps.map((step, i) => (
+          <li key={step.title} className="flex items-start gap-3">
+            {step.done ? (
+              <CheckCircle2
+                className="w-5 h-5 shrink-0 mt-0.5"
+                style={{ color: "var(--color-success)" }}
+                aria-label="Hecho"
+              />
+            ) : (
+              <Circle
+                className="w-5 h-5 shrink-0 mt-0.5"
+                style={{ color: "var(--color-text-muted)" }}
+                aria-label="Pendiente"
+              />
+            )}
+            {/* En móvil los botones van debajo del texto. */}
+            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <p
+                  className="text-sm font-medium"
+                  style={{ color: "var(--color-text-dark)" }}
+                >
+                  {i + 1}. {step.title}
+                </p>
+                <p
+                  className="text-xs"
+                  style={{ color: "var(--color-text-medium)" }}
+                >
+                  {step.detail}
+                </p>
+              </div>
+              {!step.done && (
+                <div className="flex gap-2 flex-wrap sm:justify-end">
+                  {step.actions.map((a) => (
+                    <button
+                      key={a.label}
+                      type="button"
+                      className="btn btn-ghost text-xs py-1 px-2"
+                      style={{ background: "var(--color-surface)" }}
+                      onClick={a.run}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p
+        className="text-xs mt-3 inline-flex items-center gap-1"
+        style={{ color: "var(--color-text-medium)" }}
+      >
+        Después todo es automático: cómo avanza una lectura{" "}
+        <HelpTip id="comoAvanza" />
+      </p>
     </section>
   );
 }
