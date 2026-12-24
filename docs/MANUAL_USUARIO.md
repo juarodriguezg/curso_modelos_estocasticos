@@ -26,77 +26,74 @@ Desde la página principal o desde tu Perfil, haz clic en el botón de salida (�
 
 ## 3. Perfil de usuario
 
-En **Perfil** puedes ver:
-- Tu nombre, correo, rol (Estudiante/Profesor/Administrador) y, si aplica, tu grupo asignado.
+**Perfil** y **Mis lecturas** comparten la misma barra superior: **Inicio**, **Mis lecturas** (solo estudiantes, con el número de avisos sin leer), **Perfil**, **Panel** (solo administradores), el botón de **modo claro/oscuro** y **Salir**.
 
-Los estudiantes y profesores no tienen opciones adicionales en esta pantalla salvo el cierre de sesión y el cambio de tema claro/oscuro.
+En **Perfil** puedes ver tu nombre, correo, rol (Estudiante/Profesor/Administrador) y los cursos en los que estás matriculado.
+- Los estudiantes tienen además un acceso a **Mis lecturas**.
+- Los administradores ven accesos directos a cada sección del panel.
+
+El modo claro/oscuro elegido se recuerda en todas las páginas, incluido el panel.
 
 ## 4. Panel de administración (solo administradores)
 
-Al entrar a **Perfil** con una cuenta de administrador, aparece la sección **"Panel de Administración"** con tres pestañas.
+Se entra desde **Perfil → Ir al panel** o por **Panel** en la barra superior (`/admin/dashboard`). Todas las páginas del panel tienen la misma cabecera:
+- **Ver sitio** (vuelve a la vista del estudiante), tu nombre (lleva a Perfil), modo claro/oscuro y **Salir**.
+- Las pestañas **Asignaturas · Temas · Periodos · Cursos · Usuarios**.
+- Debajo, la **ruta** de la página (p. ej. *Cursos › SIM · 2027-QA · Grupo QA*) para volver un nivel con un clic, el título y los botones de la página.
 
-### 4.1 Pestaña "Cargar CSV"
-Permite crear estudiantes en bloque a partir de un archivo CSV.
+Las acciones que borran o que no se pueden deshacer (eliminar, finalizar, cancelar una lectura, «Cumplió», «No cumplió», rechazar una lectura…) piden confirmación en un cuadro con la explicación de lo que va a pasar. Las acciones destructivas tienen el botón en rojo. **Esc** o **Cancelar** cierran el cuadro sin hacer nada.
 
-**Formato requerido del archivo** (columnas, en este orden de nombres):
-```
-No, Apellidos, Nombre, Documento, Correo, Grupo
-```
-- `Grupo` debe ser `1` o `2`.
-- La **contraseña inicial** de cada estudiante creado será su número de **Documento**. Comunícales esto para que puedan iniciar sesión (actualmente la plataforma no ofrece un flujo de "olvidé mi contraseña" ni de cambio de contraseña).
-- Filas con correo o documento vacío, grupo inválido, o correo ya registrado se omiten; al finalizar la carga se muestra cuántos usuarios se crearon y, si hubo filas omitidas, un aviso con el detalle.
+**El detalle de un curso** se divide en pestañas: **Estudiantes**, **Temas** y **Lecturas**. La pestaña queda en la dirección (`?tab=lecturas`), así que se puede guardar o compartir el enlace directo.
 
-Pasos:
-1. Selecciona el archivo CSV con el botón de carga.
-2. Haz clic en **"Procesar CSV"**.
-3. Revisa el mensaje de resultado (creados / omitidos / errores).
+### 4.1 Cargar estudiantes (CSV)
+Los estudiantes se matriculan por curso: **Cursos** → el curso → pestaña **Estudiantes** → **Importar CSV**, con las columnas *Correo, Documento, Nombre, Apellidos*. La contraseña inicial de cada estudiante nuevo es su documento.
 
-### 4.2 Pestaña "Usuarios"
-Lista todos los usuarios registrados.
-- Haz clic en **"Actualizar"** para refrescar la lista.
-- Para eliminar un usuario, haz clic en **"Eliminar"** junto a su nombre y confirma. Esta acción es irreversible y borra también sus sesiones activas.
-- No es posible eliminar tu propia cuenta desde aquí.
+### 4.2 Usuarios
+**Panel → Usuarios** lista todas las cuentas con su rol y sus cursos activos.
+- El buscador filtra por nombre, correo o curso, y el selector filtra por rol.
+- **Eliminar** borra la cuenta y sus sesiones. Es irreversible y pide confirmación. Para sacar a un estudiante de un curso basta con desactivar su matrícula en el curso.
+- No es posible eliminar tu propia cuenta.
 
-### 4.3 Pestaña "Visibilidad"
-Controla qué temas ve cada grupo de estudiantes y permite crear temas nuevos.
+### 4.3 Temas
+**Panel → Temas** muestra todos los temas del sitio. Para armar el temario de una asignatura conviene hacerlo desde la asignatura (ver 4.4); esta página sirve para ver y ajustar todo a la vez.
 
-**Ver/editar visibilidad:**
-- Los temas se agrupan por "Parte"; haz clic en el nombre de una parte para desplegarla.
-- Cada tema (y sus subtemas, indentados) muestra dos botones: **G1** y **G2**.
-  - Azul/activo = visible para ese grupo. Gris/inactivo = oculto para ese grupo.
-  - Haz clic en el botón para alternar la visibilidad del tema para ese grupo específico.
+**Visibilidad por curso:**
+- Los temas se agrupan por *Parte*. Haz clic en una parte para desplegarla, o usa **Expandir todo**. El selector filtra por asignatura.
+- Cada tema muestra un botón de color por curso de su asignatura (G1, G2…). Pasa el cursor sobre él para ver el curso completo.
+  - En color: el tema es visible en ese curso.
+  - Gris y tachado: está oculto.
+  - Un clic lo alterna.
+- Los temas **sin asignatura** usan la regla anterior por grupo (G1/G2).
 
-**Sincronizar:**
-- El botón **"Sincronizar"** actualiza la lista de temas contra el temario oficial del curso: crea los temas que falten y actualiza el título/orden de los existentes. Útil tras cambios en el temario hechos por el equipo de desarrollo. No borra temas existentes.
+**Sincronizar:** el botón **"Sincronizar"** compara la lista con el temario oficial: crea los temas que falten y actualiza el título y el orden de los existentes. No borra temas.
 
-**Crear un tema nuevo:**
-1. Haz clic en **"+ Crear Tema"**.
-2. Escribe el **título**; el campo de **slug** (identificador para la URL) se genera automáticamente, pero puedes editarlo.
-3. Opcionalmente, selecciona una **Parte** existente o escribe el nombre de una nueva.
-4. Opcionalmente, selecciona un **tema padre** si este nuevo tema debe aparecer como subtema de otro.
-5. Haz clic en **"Guardar Tema"**.
+**Tema sin asignatura:** **"+ Tema sin asignatura"** abre un formulario:
+- título (la ruta se genera sola y se puede editar);
+- parte (opcional);
+- tema padre (opcional).
 
-**Editar el contenido de un tema:**
-- Junto a cada tema en la lista hay un botón **"Contenido"** que abre el editor de ese tema (`/perfil/tema/[id]`). Cada tema muestra también su ruta (`/temas/...`) y su asignatura: si dos temas tienen el mismo título, fíjate en estos datos para abrir el correcto. El encabezado del editor repite la asignatura y la ruta del tema que estás editando.
-- Desde ahí puedes:
-  - Cambiar el **título** del tema (el slug/URL no es editable desde la interfaz, para no romper enlaces existentes).
-  - Añadir bloques de contenido con los botones **"+ Texto"**, **"+ Video"**, **"+ PDF/Material"**:
-    - *Texto*: cuadro de texto libre. Admite HTML básico y **fórmulas LaTeX**: escribe `$formula$` para una fórmula en línea (ej. `$x^2$`) o `$$formula$$` para una fórmula en bloque, centrada (ej. `$$E[X] = \sum x_i p_i$$`).
-    - *Video*: URL de **embed** reproducible en un iframe. Funciona con YouTube (formato `https://www.youtube.com/embed/...`) o con Google Drive (formato `https://drive.google.com/file/d/ID_DEL_ARCHIVO/preview`, **no** el enlace normal "Ver"/`view`). Si usas Drive, el archivo debe compartirse como "Cualquier persona con el enlace" — si requiere iniciar sesión con una cuenta específica, el video no se reproducirá dentro de la página.
-    - *Material*: URL del archivo PDF u otro material (por ejemplo, `/documents/archivo.pdf`).
-  - Eliminar un bloque de contenido con el ícono de papelera.
-  - Añadir/eliminar **enlaces y tareas** (título + URL) en la sección correspondiente.
-  - Al terminar, haz clic en **"Guardar Cambios"**. Esto **reemplaza por completo** los bloques de contenido y enlaces existentes del tema por los que aparecen en pantalla en ese momento — revisa que todos los bloques que quieras conservar sigan visibles antes de guardar.
+Para temas de una asignatura, créalos desde la asignatura.
+
+**Editar el contenido de un tema:** el botón **"Contenido"** (aquí o en la asignatura) abre el editor en `/admin/dashboard/temas/[id]`. Los enlaces antiguos a `/perfil/tema/[id]` redirigen ahí. El encabezado muestra la asignatura y la ruta del tema (`/temas/...`), para no confundir dos temas con el mismo título.
+- Cambiar el **título**. La ruta no cambia, para no romper enlaces.
+- Añadir bloques con **"+ Texto"**, **"+ Video"**, **"+ PDF / material"**:
+  - *Texto*: admite HTML básico y **LaTeX**, con `$formula$` en línea o `$$formula$$` en bloque (ej. `$$E[X] = \sum x_i p_i$$`).
+  - *Video*: URL de **embed**. Sirve YouTube (`https://www.youtube.com/embed/...`) o Google Drive (`https://drive.google.com/file/d/ID/preview`, **no** el enlace `view`). Si es de Drive, el archivo debe estar compartido como "Cualquier persona con el enlace".
+  - *Material*: URL del PDF u otro archivo (ej. `/documents/archivo.pdf`).
+- Reordenar bloques y enlaces con **▲ / ▼** y quitarlos con la papelera.
+- Añadir **tareas y enlaces** (título + URL).
+- **"Ver como estudiante"** abre el tema en otra pestaña.
+- **"Guardar cambios"** reemplaza por completo los bloques y enlaces del tema por los que se ven en pantalla. El botón dice **"Guardado"** cuando no hay cambios pendientes. Si cierras o recargas la pestaña con cambios sin guardar, el navegador avisa. Las pestañas del panel no avisan, así que guarda antes de cambiar de sección.
 
 ### 4.4 Crear y editar los temas de una asignatura
 
-Es la forma recomendada de armar el temario de una asignatura nueva. Desde **Perfil → Ir al panel de administración** (`/admin/dashboard`):
+Es la forma recomendada de armar el temario de una asignatura nueva. Desde **Panel → Asignaturas** (`/admin/dashboard`):
 
 1. **Crear la asignatura** (si no existe): **"+ Nueva asignatura"**, completa nombre, código y objetivo, y **"Crear asignatura"**.
 2. **Abrir la asignatura**: haz clic en su tarjeta.
 3. **Crear un capítulo**: **"+ Crear tema"** → escribe el título (p. ej. *Capítulo 1: Introducción*), elige una parte existente o **"+ Nueva parte..."** y escribe su nombre (p. ej. *Parte 1: Fundamentos*). Deja **"Tema padre"** vacío. **"Guardar tema"**.
 4. **Crear las secciones del capítulo**: **"+ Crear tema"** → título (p. ej. *Sección 1.1 ...*), la misma parte y, en **"Tema padre"**, el capítulo. Solo aparecen como posibles padres los capítulos de esta asignatura.
-5. **Agregar el contenido**: en la lista de temas de la asignatura, haz clic en **"Contenido"** junto al capítulo o la sección. Se abre el editor (ver 4.3), con la asignatura y la ruta del tema en el encabezado. Agrega los bloques y haz clic en **"Guardar Cambios"**. **"Volver a la asignatura"** te regresa a la lista.
+5. **Agregar el contenido**: en la lista de temas de la asignatura, haz clic en **"Contenido"** junto al capítulo o la sección. Se abre el editor (ver 4.3), con la asignatura y la ruta del tema en el encabezado. Agrega los bloques y haz clic en **"Guardar cambios"**. En la ruta de la página, el código de la asignatura te regresa a la lista.
 6. **Comprobar**: en el menú lateral, abre la asignatura → la parte → el capítulo → la sección. La página muestra los bloques guardados.
 
 Notas:
@@ -108,7 +105,7 @@ Notas:
 
 Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cronograma, los sorteos, las respuestas y los correos se manejan desde la página.
 
-**Configurar el curso** (`/admin/dashboard/cursos` → el curso → sección **Lectura**):
+**Configurar el curso** (`/admin/dashboard/cursos` → el curso → pestaña **Lecturas**):
 1. Completa los datos y pulsa **"Guardar datos"**:
    - **libro del curso** y **enlace al PDF del libro**;
    - **archivo de pasajes** y **lineamientos operativos** (aparecen en el anuncio ME01);
@@ -145,12 +142,12 @@ Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cr
 - **Cancelar**.
 - **Cumplió / No cumplió**: cuando la lectura se presenta. «No cumplió» baja el peso del estudiante.
 
-En la misma sección:
+En la misma pestaña:
 - **"Pesos y faltas"** muestra el peso de cada estudiante: baja al rechazar o dejar vencer (×0,5), al aceptar (×0,7) y al no cumplir (×0,5), y se recupera poco a poco (×1,1 al día) tras 3 semanas sin salir en un sorteo ni ser penalizado. Cada cambio de peso queda en el registro de eventos.
 - **"Registro de eventos"** es el equivalente de la hoja Log: sorteos, respuestas (incluidas las fuera de turno), escalamientos, correos y errores.
 
-**Estudiantes** (enlace **"Mis lecturas"** en el menú, con el número de avisos sin leer):
-- Ven su turno (**"Fuiste seleccionado"** / **"Ahora es tu turno"**) con **Acepto** / **No acepto** y el plazo.
+**Estudiantes** (enlace **"Mis lecturas"** en el menú lateral y en la barra superior, con el número de avisos sin leer, que se actualiza al responder o marcar los avisos como leídos):
+- Arriba de todo ven su turno (**"Fuiste seleccionado"** / **"Ahora es tu turno"**) con **Acepto** / **No acepto** y el plazo.
 - Pueden tomar las lecturas abiertas con **"Tomar la lectura"**.
 - Ven el cronograma del curso y los enlaces al libro, a los pasajes y a los lineamientos.
 - Los botones del correo abren una página donde confirman su respuesta, sin iniciar sesión.
@@ -164,7 +161,7 @@ Los temas pueden habilitarse de forma independiente para Grupo 1 y Grupo 2. Cons
 Actualmente no existe un flujo de autoservicio para restablecer contraseña. Contacta al administrador del curso para que la restablezca manualmente (creando de nuevo el usuario o mediante acceso directo a la base de datos).
 
 **Subí el CSV y algunos estudiantes no se crearon, ¿por qué?**
-Revisa el mensaje de errores que se muestra tras la carga: las causas más comunes son correo o documento vacíos, un valor de grupo distinto de 1 o 2, o un correo que ya existe en el sistema.
+Revisa el resumen que se muestra tras la importación en el curso: las causas más comunes son correo o documento vacíos, o columnas con otro nombre.
 
 **¿Puedo deshacer la eliminación de un usuario o de contenido de un tema?**
 No. Tanto la eliminación de usuarios como el guardado de cambios en el editor de temas son operaciones definitivas; no hay papelera ni historial de versiones.

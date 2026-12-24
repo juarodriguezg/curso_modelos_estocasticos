@@ -38,13 +38,22 @@ curso_modelos_estocasticos/
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx               # Landing pública
-│   │   ├── layout.tsx             # Layout raíz (fuente, ToastProvider)
+│   │   ├── layout.tsx             # Layout raíz (fuente, ToastProvider, script que aplica el tema guardado antes de pintar)
 │   │   ├── not-found.tsx          # Página 404
 │   │   ├── globals.css            # Variables de tema (claro/oscuro) y estilos base
 │   │   ├── login/page.tsx         # Formulario de inicio de sesión
 │   │   ├── perfil/
-│   │   │   ├── page.tsx           # Perfil del usuario + panel admin
-│   │   │   └── tema/[id]/page.tsx # Editor de contenido de un tema (solo admin)
+│   │   │   ├── page.tsx           # Perfil del usuario (+ accesos al panel si es admin)
+│   │   │   └── tema/[id]/page.tsx # Redirige al editor del panel (enlaces antiguos)
+│   │   ├── lecturas/              # Mis lecturas (estudiante) y responder/ (enlace del correo)
+│   │   ├── admin/dashboard/
+│   │   │   ├── layout.tsx         # Marco común del panel: valida admin y pinta AdminFrame
+│   │   │   ├── AdminShell.tsx     # AdminFrame (cabecera + pestañas), AdminShell (encabezado de página), estilos de formulario
+│   │   │   ├── adminApi.ts        # adminFetch: fetch con el Bearer token
+│   │   │   ├── page.tsx           # Asignaturas; subjects/[id] = detalle de asignatura
+│   │   │   ├── temas/             # Todos los temas y visibilidad; temas/[id] = editor de contenido
+│   │   │   ├── periodos/ cursos/  # Periodos; cursos y cursos/[id] (pestañas Estudiantes · Temas · Lecturas)
+│   │   │   └── usuarios/          # Cuentas del sitio
 │   │   ├── temas/[slug]/page.tsx  # Página pública de un tema del curso
 │   │   └── api/
 │   │       ├── auth/              # login, logout, me (register deshabilitado)
@@ -55,6 +64,8 @@ curso_modelos_estocasticos/
 │   │   ├── Sidebar.tsx            # Navegación jerárquica (Asignaturas → Partes → Secciones → Subtemas)
 │   │   ├── ClassLayout.tsx        # Layout reutilizable (sin uso actualmente; ver sección 6.6)
 │   │   ├── LatexContent.tsx       # Renderiza bloques TEXT: detecta $formula$/$$formula$$ y usa react-katex, resto como HTML
+│   │   ├── StudentHeader.tsx      # Barra superior común de /perfil y /lecturas
+│   │   ├── ui/ConfirmDialog.tsx   # useConfirm(): diálogo de confirmación (reemplaza window.confirm)
 │   │   ├── Footer.tsx
 │   │   └── Toast.tsx              # Sistema de notificaciones (contexto React)
 │   ├── lib/
@@ -62,6 +73,7 @@ curso_modelos_estocasticos/
 │   │   ├── auth.ts                # Hash/verificación de contraseña, generación de token, validaciones
 │   │   ├── session.ts             # Helper de autenticación para API/servidor: getUserFromToken, requireAdmin
 │   │   ├── url.ts                 # Validación de URLs de video, material y enlaces
+│   │   ├── client/session.ts      # Cliente: logout(), useDarkMode(), evento de avisos de lecturas
 │   │   └── authUtils.ts           # Utilidades de cliente: limpiar sesión, verificar sesión
 │   └── middleware.ts              # Protección de rutas por cookie de sesión
 └── public/
@@ -163,7 +175,7 @@ El frontend usa **dos formas de portar la sesión simultáneamente**:
 - **Cookie `httpOnly`** — la usa `middleware.ts` para proteger rutas de página (`/temas/*`, `/perfil/*`) a nivel de servidor, redirigiendo a `/login` si falta.
 - **`localStorage` (`token`, `user`)** — lo usan los componentes cliente para llamar a las rutas de API, enviando `Authorization: Bearer <token>`.
 
-Esto implica que **ambos deben mantenerse sincronizados** al hacer login/logout. El logout (`handleLogout` en `page.tsx` y `perfil/page.tsx`) limpia `localStorage`, borra cookies manualmente en JS y llama a `POST /api/auth/logout` (que también borra la cookie y la sesión en BD). Si se modifica este flujo, hay que actualizar los tres lugares a la vez.
+Esto implica que **ambos deben mantenerse sincronizados** al hacer login/logout. El logout del panel y de las páginas del estudiante usa `logout()` de `src/lib/client/session.ts`: llama a `POST /api/auth/logout` (que borra la cookie `httpOnly` y la sesión en BD) y limpia `localStorage`. La landing (`page.tsx`) aún tiene su propia copia; si se modifica el flujo, revisar ambos.
 
 ### Verificación de sesión en rutas de API
 `src/lib/session.ts` centraliza la validación de sesión:
@@ -183,7 +195,8 @@ Las rutas `topics/structure` y `topics/visible` usan `getUserFromToken` (por lo 
 
 ### Middleware (`src/middleware.ts`)
 Protege por **presencia de cookie**, no valida el token contra la base de datos (eso ocurre después, en cada API o página server component). Rutas:
-- Protegidas (requieren cookie): `/temas/:path*`, `/perfil/:path*`.
+- Protegidas (requieren cookie): `/temas/:path*`, `/perfil/:path*`, `/admin/:path*`, `/lecturas/:path*` (salvo `/lecturas/responder`).
+- Además, `src/app/admin/dashboard/layout.tsx` llama a `requireAdminPage()` en el servidor: sin sesión redirige a `/login?redirect=…` y con una cuenta que no es admin, a `/`.
 - Solo para no-autenticados: `/login` (si hay cookie, redirige a `/`).
 
 ## 5. API — referencia de endpoints
@@ -263,7 +276,14 @@ Todo endpoint que modifica un curso llama a `assertCourseWritable` (409 si está
 
 ### Páginas relevantes (no API)
 - `GET /temas/[slug]` (`src/app/temas/[slug]/page.tsx`): server component que trae el `Topic` por slug directo de Prisma (sin pasar por la API `/api/topics/*`) y renderiza sus `contents`/`links`. **No filtra por visibilidad de grupo** — cualquier usuario autenticado (protegido solo por el middleware) que conozca la URL puede ver el contenido aunque el sidebar no se lo muestre. Si se requiere ocultamiento estricto, hay que añadir esa verificación aquí.
-- `GET /perfil/tema/[id]`: editor de contenido de un tema. Es una página cliente sin protección de rol en el propio componente — confía en que la API (`/api/admin/topics/[id]`) rechace a no-admins; no hay una comprobación visual que oculte el enlace a no-administradores más allá de que solo se muestra el botón "Contenido" dentro del panel admin de `/perfil`.
+- `GET /admin/dashboard/temas/[id]`: editor de contenido de un tema, dentro del panel (protegido por el layout del panel y por la API `/api/admin/topics/[id]`). `GET /perfil/tema/[id]` solo redirige ahí.
+
+### Marcos de interfaz
+- **Panel** (`/admin/dashboard/*`): el `layout.tsx` del panel pinta `AdminFrame`, con la cabecera (Ver sitio, usuario, tema, Salir) y las pestañas `AdminNav` (Asignaturas · Temas · Periodos · Cursos · Usuarios). Cada página envuelve su contenido en `AdminShell({ title, subtitle, breadcrumbs, actions })`, que pinta la ruta de migas, el título y los botones. Una página nueva del panel solo necesita su `page.tsx` (con `requireAdminPage()`) y `AdminShell`; para una sección nueva, añadirla a `SECTIONS` en `AdminShell.tsx`.
+- **Estudiante** (`/perfil`, `/lecturas`): `StudentHeader` (Inicio, Mis lecturas con avisos sin leer, Perfil, Panel si es admin, tema, Salir). El temario (`/`, `/temas/*`) sigue usando `Sidebar`.
+- **Confirmaciones**: `useConfirm()` de `src/components/ui/ConfirmDialog.tsx` devuelve `{ confirm, dialog }`. `await confirm({ title, body, confirmLabel, tone: "danger" })` resuelve `true`/`false`, y hay que renderizar `{dialog}` en el componente. No usar `window.confirm`.
+- **Tema claro/oscuro**: `data-theme` en `<html>` y `localStorage.theme`. El layout raíz lo aplica antes de pintar y `useDarkMode()` lo cambia. Los campos de formulario sin estilos propios toman los colores del tema por una regla `@layer base` en `globals.css`.
+- **Avisos de lecturas**: tras responder, tomar una lectura o marcar avisos como leídos, la página llama a `notifyNotificationsChanged()`. `Sidebar` y `StudentHeader` escuchan ese evento y refrescan el contador sin recargar.
 
 ## 6. Puntos de fragilidad / riesgos conocidos
 
@@ -338,8 +358,8 @@ La asignación de `parte` y `parentSlug` a los temas ya existentes se hizo con u
 
 ## 10. Cómo extender el proyecto (guía rápida)
 
-- **Añadir un nuevo tipo de contenido** (además de TEXT/VIDEO/MATERIAL): actualizar el `union type` en `perfil/tema/[id]/page.tsx`, el `switch`/if-chain de renderizado en `temas/[slug]/page.tsx`, y considerar si `Content.type` debería pasar a ser un `enum` en `schema.prisma` (actualmente es `String` libre).
-- **Añadir un nuevo rol**: no hay enum que actualizar en Prisma (es `String`), pero sí revisar todas las comprobaciones `role === 'admin'` / `role === 'teacher'` dispersas en las rutas API y en `Sidebar.tsx`/`perfil/page.tsx`.
+- **Añadir un nuevo tipo de contenido** (además de TEXT/VIDEO/MATERIAL): actualizar `BlockType`/`BLOCKS` en `admin/dashboard/temas/[id]/TopicEditorClient.tsx`, el `switch`/if-chain de renderizado en `temas/[slug]/page.tsx`, y considerar si `Content.type` debería pasar a ser un `enum` en `schema.prisma` (actualmente es `String` libre).
+- **Añadir un nuevo rol**: no hay enum que actualizar en Prisma (es `String`), pero sí revisar todas las comprobaciones `role === 'admin'` / `role === 'teacher'` dispersas en las rutas API y en `Sidebar.tsx`, `StudentHeader.tsx` y `perfil/page.tsx`.
 - **Cambiar la duración de la sesión**: `getTokenExpiration()` en `src/lib/auth.ts` (actualmente 7 días) y el `maxAge` de la cookie en `login` deben modificarse juntos.
-- **Reestructurar el temario**: actualizar el array `allTopics` en `src/app/api/admin/topics/sync/route.ts` y volver a ejecutar "Sincronizar" desde el panel de administración; si cambian relaciones padre-hijo a gran escala, considerar un script de backfill puntual (ver sección 8) en vez de editarlas una por una desde la pestaña "Visibilidad".
+- **Reestructurar el temario**: actualizar el array `allTopics` en `src/app/api/admin/topics/sync/route.ts` y volver a ejecutar "Sincronizar" desde el panel de administración; si cambian relaciones padre-hijo a gran escala, considerar un script de backfill puntual (ver sección 8) en vez de editarlas una por una desde **Panel → Temas**.
 - **Agregar soporte para otro formato de fórmulas o de video**: la lógica de parseo LaTeX vive en `src/components/LatexContent.tsx` (regex para `$$...$$` y `$...$`); la lógica de reproducción de video vive directo en el `<iframe>` de `temas/[slug]/page.tsx`, sin capa de validación intermedia.

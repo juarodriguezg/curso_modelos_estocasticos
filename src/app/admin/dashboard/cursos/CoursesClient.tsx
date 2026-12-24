@@ -84,7 +84,10 @@ export default function CoursesClient() {
   };
 
   return (
-    <AdminShell title="Cursos">
+    <AdminShell
+      title="Cursos"
+      subtitle="Un curso es una asignatura en un periodo y un grupo: tiene sus estudiantes, su temario visible y sus lecturas."
+    >
       <div className="flex items-end justify-between mb-4 flex-wrap gap-3">
         <div className="grid gap-3 sm:grid-cols-3 flex-grow max-w-3xl">
           <div>

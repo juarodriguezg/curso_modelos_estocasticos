@@ -1,94 +1,237 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import {
+  BookOpen,
+  CalendarRange,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  LogOut,
+  Moon,
+  Sun,
+  User,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { logout, useDarkMode } from "@/lib/client/session";
 
+// Secciones del panel. "match" decide qué pestaña queda activa en las
+// páginas de detalle (p. ej. una asignatura activa "Asignaturas").
 const SECTIONS = [
-  { href: "/admin/dashboard", label: "Asignaturas" },
-  { href: "/admin/dashboard/periodos", label: "Periodos" },
-  { href: "/admin/dashboard/cursos", label: "Cursos" },
+  {
+    href: "/admin/dashboard",
+    label: "Asignaturas",
+    icon: BookOpen,
+    match: (p: string) =>
+      p === "/admin/dashboard" || p.startsWith("/admin/dashboard/subjects"),
+  },
+  {
+    href: "/admin/dashboard/temas",
+    label: "Temas",
+    icon: FileText,
+    match: (p: string) => p.startsWith("/admin/dashboard/temas"),
+  },
+  {
+    href: "/admin/dashboard/periodos",
+    label: "Periodos",
+    icon: CalendarRange,
+    match: (p: string) => p.startsWith("/admin/dashboard/periodos"),
+  },
+  {
+    href: "/admin/dashboard/cursos",
+    label: "Cursos",
+    icon: GraduationCap,
+    match: (p: string) => p.startsWith("/admin/dashboard/cursos"),
+  },
+  {
+    href: "/admin/dashboard/usuarios",
+    label: "Usuarios",
+    icon: Users,
+    match: (p: string) => p.startsWith("/admin/dashboard/usuarios"),
+  },
 ];
 
-// Navegación entre las secciones del panel de administración.
+// Pestañas del panel de administración.
 export function AdminNav() {
-  const pathname = usePathname();
-  const current = (href: string) =>
-    href === "/admin/dashboard"
-      ? pathname === href || pathname.startsWith("/admin/dashboard/subjects")
-      : pathname.startsWith(href);
-
+  const pathname = usePathname() ?? "";
   return (
     <nav
       aria-label="Secciones del panel"
-      className="flex gap-1 border-b mb-6 overflow-x-auto"
-      style={{ borderColor: "var(--color-border)" }}
+      className="flex gap-1 overflow-x-auto -mb-px"
     >
-      {SECTIONS.map((s) => (
-        <Link
-          key={s.href}
-          href={s.href}
-          aria-current={current(s.href) ? "page" : undefined}
-          className="px-4 py-2 text-sm font-medium border-b-2 whitespace-nowrap"
-          style={{
-            borderColor: current(s.href)
-              ? "var(--color-accent)"
-              : "transparent",
-            color: current(s.href)
-              ? "var(--color-accent)"
-              : "var(--color-text-muted)",
-          }}
-        >
-          {s.label}
-        </Link>
-      ))}
+      {SECTIONS.map((s) => {
+        const active = s.match(pathname);
+        const Icon = s.icon;
+        return (
+          <Link
+            key={s.href}
+            href={s.href}
+            aria-current={active ? "page" : undefined}
+            className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap"
+            style={{
+              borderColor: active ? "var(--color-accent)" : "transparent",
+              color: active ? "var(--color-accent)" : "var(--color-text-muted)",
+            }}
+          >
+            <Icon className="w-4 h-4" aria-hidden="true" />
+            {s.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
 
-// Marco de las páginas nuevas del panel (periodos y cursos).
-export function AdminShell({
-  title,
-  backHref = "/admin/dashboard",
+// Marco común de todo el panel (lo pone el layout de /admin/dashboard): la
+// misma cabecera, con el usuario, el modo oscuro y salir, y las pestañas.
+export function AdminFrame({
+  userName,
   children,
 }: {
-  title: string;
-  backHref?: string;
+  userName: string;
   children: ReactNode;
 }) {
+  const [dark, toggleDark] = useDarkMode();
   return (
     <div
       className="min-h-screen flex flex-col"
       style={{ background: "var(--color-background)" }}
     >
       <header
-        className="shadow-sm border-b"
+        className="border-b shadow-sm"
         style={{
           background: "var(--color-surface)",
           borderColor: "var(--color-border)",
         }}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-4">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 flex items-center justify-between gap-3">
           <Link
-            href={backHref}
-            className="flex items-center gap-2 text-sm hover:underline"
-            style={{ color: "var(--color-text-medium)" }}
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Volver
-          </Link>
-          <h1
-            className="text-xl font-semibold"
+            href="/admin/dashboard"
+            className="text-base sm:text-lg font-semibold whitespace-nowrap"
             style={{ color: "var(--color-header)" }}
+          >
+            Panel de administración
+          </Link>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Link
+              href="/"
+              className="btn btn-ghost text-sm"
+              title="Ver el sitio como estudiante"
+            >
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden md:inline">Ver sitio</span>
+            </Link>
+            <Link
+              href="/perfil"
+              className="btn btn-ghost text-sm"
+              title="Mi perfil"
+            >
+              <User className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden md:inline max-w-40 truncate">
+                {userName}
+              </span>
+            </Link>
+            <button
+              type="button"
+              onClick={toggleDark}
+              className="btn btn-ghost p-2"
+              aria-label={dark ? "Activar modo claro" : "Activar modo oscuro"}
+              title={dark ? "Modo claro" : "Modo oscuro"}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="btn btn-ghost text-sm"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Salir</span>
+            </button>
+          </div>
+        </div>
+        <div className="max-w-6xl mx-auto px-2 sm:px-4 mt-2">
+          <AdminNav />
+        </div>
+      </header>
+      <main className="flex-grow max-w-6xl mx-auto px-4 sm:px-6 py-6 w-full">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export interface Crumb {
+  label: string;
+  href?: string;
+}
+
+// Encabezado de cada página del panel: ruta de migas, título y acciones.
+export function AdminShell({
+  title,
+  subtitle,
+  breadcrumbs = [],
+  actions,
+  children,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  breadcrumbs?: Crumb[];
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="animate-fadeIn">
+      {breadcrumbs.length > 0 && (
+        <nav aria-label="Ruta" className="mb-2">
+          <ol
+            className="flex flex-wrap items-center gap-1 text-xs"
+            style={{ color: "var(--color-text-muted)" }}
+          >
+            {breadcrumbs.map((c, i) => (
+              <li key={`${c.label}-${i}`} className="flex items-center gap-1">
+                {i > 0 && (
+                  <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                )}
+                {c.href ? (
+                  <Link
+                    href={c.href}
+                    className="hover:underline"
+                    style={{ color: "var(--color-text-medium)" }}
+                  >
+                    {c.label}
+                  </Link>
+                ) : (
+                  <span aria-current="page">{c.label}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-6">
+        <div className="min-w-0">
+          <h1
+            className="text-2xl font-semibold"
+            style={{ color: "var(--color-text-dark)" }}
           >
             {title}
           </h1>
+          {subtitle && (
+            <div
+              className="text-sm mt-1"
+              style={{ color: "var(--color-text-medium)" }}
+            >
+              {subtitle}
+            </div>
+          )}
         </div>
-      </header>
-      <main className="flex-grow max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full">
-        <AdminNav />
-        {children}
-      </main>
+        {actions && <div className="flex gap-2 flex-wrap">{actions}</div>}
+      </div>
+      {children}
     </div>
   );
 }
@@ -105,6 +248,18 @@ export function StatusBadge({ status }: { status: "ACTIVE" | "FINALIZED" }) {
     >
       {active ? "Activo" : "Finalizado"}
     </span>
+  );
+}
+
+// Estado vacío o de carga, con el mismo aspecto en todas las páginas.
+export function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <p
+      className="text-sm text-center py-10"
+      style={{ color: "var(--color-text-muted)" }}
+    >
+      {children}
+    </p>
   );
 }
 

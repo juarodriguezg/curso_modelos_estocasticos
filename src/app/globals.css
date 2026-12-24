@@ -259,6 +259,15 @@ body {
 .toast-info { background: #1e3a5f; color: #dbeafe; }
 
 /* ===== Input improvements ===== */
+/* Colores del tema para los campos que no fijan los suyos (modo oscuro).
+   :where() deja la especificidad en 0: cualquier clase o estilo en línea
+   de una página sigue mandando. */
+@layer base {
+  :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) {
+    background-color: var(--color-surface);
+    color: var(--color-text-dark);
+  }
+}
 input:focus, textarea:focus, select:focus {
   border-color: var(--color-accent) !important;
   box-shadow: 0 0 0 3px var(--color-accent-soft);

@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  ArrowLeft,
-  Link2,
-  Pencil,
-  Plus,
-  Trash2,
-  Unlink,
-  X,
-} from "lucide-react";
+import { Link2, Pencil, Plus, Trash2, Unlink, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { generarSlug } from "@/lib/slug";
+import { AdminShell, EmptyState } from "../../AdminShell";
 import SubjectCoursesPanel, { type SubjectCourse } from "./SubjectCoursesPanel";
 
 interface Topic {
@@ -58,6 +52,7 @@ export default function SubjectDetailClient({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
 
   const [subject, setSubject] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,13 +109,16 @@ export default function SubjectDetailClient({
       return;
     }
     const finalized = subject.courses.length;
-    const ok = window.confirm(
-      `¿Eliminar la asignatura "${subject.name}"?${
+    const ok = await confirm({
+      title: `¿Eliminar la asignatura «${subject.name}»?`,
+      body: `${
         finalized > 0
-          ? ` También se eliminarán sus ${finalized} cursos finalizados con sus matrículas.`
+          ? `También se eliminarán sus ${finalized} cursos finalizados con sus matrículas. `
           : ""
-      } Sus temas no se borrarán, solo quedarán sin asignatura. Esta acción no se puede deshacer.`,
-    );
+      }Sus temas no se borran: quedan sin asignatura. No se puede deshacer.`,
+      confirmLabel: "Eliminar",
+      tone: "danger",
+    });
     if (!ok) return;
     try {
       const res = await fetch(`/api/admin/subjects/${subjectId}`, {
@@ -203,34 +201,21 @@ export default function SubjectDetailClient({
     }
   };
 
+  const crumbs = [{ label: "Asignaturas", href: "/admin/dashboard" }];
+
   if (loading) {
     return (
-      <div
-        className="min-h-screen flex items-center justify-center"
-        style={{ background: "var(--color-background)" }}
-      >
-        <p style={{ color: "var(--color-text-medium)" }}>Cargando...</p>
-      </div>
+      <AdminShell title="Asignatura" breadcrumbs={crumbs}>
+        <EmptyState>Cargando...</EmptyState>
+      </AdminShell>
     );
   }
 
   if (!subject) {
     return (
-      <div
-        className="min-h-screen flex flex-col items-center justify-center gap-4"
-        style={{ background: "var(--color-background)" }}
-      >
-        <p style={{ color: "var(--color-text-medium)" }}>
-          No se encontró la asignatura.
-        </p>
-        <button
-          type="button"
-          onClick={() => router.push("/admin/dashboard")}
-          className="btn btn-primary text-sm"
-        >
-          Volver al panel
-        </button>
-      </div>
+      <AdminShell title="Asignatura" breadcrumbs={crumbs}>
+        <EmptyState>No se encontró la asignatura.</EmptyState>
+      </AdminShell>
     );
   }
 
@@ -244,75 +229,36 @@ export default function SubjectDetailClient({
   const posiblesPadres = subject.topics.filter((t) => !t.parentSlug);
 
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ background: "var(--color-background)" }}
-    >
-      <header
-        className="shadow-sm border-b"
-        style={{
-          background: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-        }}
-      >
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+    <AdminShell
+      breadcrumbs={[...crumbs, { label: subject.code }]}
+      title={subject.name}
+      subtitle={`${subject.code} · ${subject.credits} créditos`}
+      actions={
+        <>
           <button
             type="button"
-            onClick={() => router.push("/admin/dashboard")}
-            className="flex items-center gap-2 text-sm hover:underline"
-            style={{ color: "var(--color-text-medium)" }}
+            onClick={() => setEditing(true)}
+            className="btn btn-ghost text-sm"
           >
-            <ArrowLeft className="w-4 h-4" /> Panel
+            <Pencil className="w-4 h-4" /> Editar
           </button>
-          <h1
-            className="text-lg font-semibold truncate"
-            style={{ color: "var(--color-header)" }}
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="btn btn-ghost text-sm"
+            style={{ color: "var(--color-error)" }}
           >
-            {subject.name}
-          </h1>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="btn btn-ghost text-sm"
-            >
-              <Pencil className="w-4 h-4" /> Editar
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="btn btn-ghost text-sm"
-              style={{ color: "#dc2626" }}
-            >
-              <Trash2 className="w-4 h-4" /> Eliminar
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-grow max-w-5xl mx-auto px-6 py-8 w-full space-y-8">
+            <Trash2 className="w-4 h-4" /> Eliminar
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-8">
         {/* Información de la asignatura */}
         <section className="card p-6" aria-labelledby="info-heading">
           <h2 id="info-heading" className="sr-only">
             Información de la asignatura
           </h2>
-          <div className="flex items-center gap-3 mb-4 flex-wrap">
-            <span
-              className="text-sm px-2 py-0.5 rounded font-mono"
-              style={{
-                background: "var(--color-accent-soft)",
-                color: "var(--color-accent)",
-              }}
-            >
-              {subject.code}
-            </span>
-            <span
-              className="text-sm"
-              style={{ color: "var(--color-text-muted)" }}
-            >
-              {subject.credits} créditos
-            </span>
-          </div>
           <div className="mb-4">
             <h3
               className="text-sm font-semibold mb-1"
@@ -597,7 +543,7 @@ export default function SubjectDetailClient({
         </section>
 
         <SubjectCoursesPanel courses={subject.courses} />
-      </main>
+      </div>
 
       {editing && (
         <EditSubjectModal
@@ -619,7 +565,8 @@ export default function SubjectDetailClient({
           onChanged={loadSubject}
         />
       )}
-    </div>
+      {dialog}
+    </AdminShell>
   );
 }
 
@@ -893,7 +840,7 @@ function TopicTitle({ topic, small }: { topic: Topic; small?: boolean }) {
 function EditContentLink({ topic }: { topic: Topic }) {
   return (
     <a
-      href={`/perfil/tema/${topic.id}`}
+      href={`/admin/dashboard/temas/${topic.id}`}
       className="btn btn-ghost text-xs shrink-0"
       aria-label={`Editar el contenido de ${topic.title}`}
     >

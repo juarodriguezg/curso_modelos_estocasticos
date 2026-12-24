@@ -11,9 +11,19 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Curso de Modelos Estocásticos",
-  description: "Modelos estocásticos y simulación en computación y comunicaciones - Universidad Nacional de Colombia",
-  keywords: ["modelos estocásticos", "simulación", "probabilidad", "telecomunicaciones", "universidad nacional"],
+  description:
+    "Modelos estocásticos y simulación en computación y comunicaciones - Universidad Nacional de Colombia",
+  keywords: [
+    "modelos estocásticos",
+    "simulación",
+    "probabilidad",
+    "telecomunicaciones",
+    "universidad nacional",
+  ],
 };
+
+const THEME_SCRIPT =
+  "try{if(localStorage.getItem('theme')==='dark')document.documentElement.setAttribute('data-theme','dark')}catch(e){}";
 
 export default function RootLayout({
   children,
@@ -22,10 +32,16 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" suppressHydrationWarning>
+      <head>
+        {/* Aplica el tema guardado antes de pintar, en todas las páginas
+            (antes solo lo aplicaba el menú lateral). */}
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: script fijo, sin datos del usuario
+          dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
+        />
+      </head>
       <body className={`${inter.variable} antialiased`}>
-        <ToastProvider>
-          {children}
-        </ToastProvider>
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

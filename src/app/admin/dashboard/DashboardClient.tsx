@@ -1,21 +1,11 @@
 "use client";
 
-import {
-  ArrowLeft,
-  BookOpen,
-  LogOut,
-  Moon,
-  Plus,
-  Sun,
-  Trash2,
-  User,
-  X,
-} from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { generarSlug } from "@/lib/slug";
-import { AdminNav } from "./AdminShell";
+import { AdminShell } from "./AdminShell";
 
 interface Subject {
   id: string;
@@ -27,7 +17,7 @@ interface Subject {
   topicCount: number;
 }
 
-export default function DashboardClient({ userName }: { userName: string }) {
+export default function DashboardClient() {
   const router = useRouter();
   const { toast } = useToast();
 
@@ -35,23 +25,6 @@ export default function DashboardClient({ userName }: { userName: string }) {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
-
-  // Tema claro/oscuro, mismo mecanismo que /perfil (data-theme + localStorage).
-  useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-    setDarkMode(savedTheme === "dark");
-  }, []);
-
-  const toggleDarkMode = () => {
-    const newMode = !darkMode;
-    setDarkMode(newMode);
-    document.documentElement.setAttribute(
-      "data-theme",
-      newMode ? "dark" : "light",
-    );
-    localStorage.setItem("theme", newMode ? "dark" : "light");
-  };
 
   // Formulario de creación
   const [name, setName] = useState("");
@@ -144,171 +117,83 @@ export default function DashboardClient({ userName }: { userName: string }) {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-    } catch {
-      /* ignore */
-    } finally {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      window.location.href = "/";
-    }
-  };
-
   return (
-    <div
-      className="min-h-screen flex flex-col"
-      style={{ background: "var(--color-background)" }}
+    <AdminShell
+      title="Asignaturas"
+      subtitle="Cada asignatura agrupa su temario. Los cursos (asignatura + periodo + grupo) se crean en la pestaña Cursos."
+      actions={
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="btn btn-primary text-sm"
+        >
+          <Plus className="w-4 h-4" /> Nueva asignatura
+        </button>
+      }
     >
-      <header
-        className="shadow-sm border-b"
-        style={{
-          background: "var(--color-surface)",
-          borderColor: "var(--color-border)",
-        }}
-      >
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="flex items-center gap-2 text-sm hover:underline"
-            style={{ color: "var(--color-text-medium)" }}
+      <section aria-label="Asignaturas">
+        {loading ? (
+          <p style={{ color: "var(--color-text-medium)" }}>
+            Cargando asignaturas...
+          </p>
+        ) : subjects.length === 0 ? (
+          <div
+            className="text-center py-12 rounded-lg border-2 border-dashed"
+            style={{
+              color: "var(--color-text-muted)",
+              borderColor: "var(--color-border)",
+            }}
           >
-            <ArrowLeft className="w-4 h-4" /> Inicio
-          </button>
-          <h1
-            className="text-xl font-semibold"
-            style={{ color: "var(--color-header)" }}
-          >
-            Panel de Administración
-          </h1>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push("/perfil")}
-              className="btn btn-ghost text-sm"
-              aria-label="Ir a mi perfil"
-              title="Ir a mi perfil"
-            >
-              <User className="w-4 h-4" />
-              <span className="hidden sm:inline">{userName}</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleDarkMode}
-              className="btn btn-ghost p-2"
-              aria-label={
-                darkMode ? "Activar modo claro" : "Activar modo oscuro"
-              }
-              title={darkMode ? "Modo claro" : "Modo oscuro"}
-            >
-              {darkMode ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="btn btn-ghost text-sm"
-            >
-              <LogOut className="w-4 h-4" /> Salir
-            </button>
+            Aún no hay asignaturas. Crea la primera con el botón de arriba.
           </div>
-        </div>
-      </header>
-
-      <main className="flex-grow max-w-6xl mx-auto px-6 py-8 w-full">
-        <AdminNav />
-        <section aria-labelledby="subjects-heading">
-          <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-            <div className="flex items-center gap-2">
-              <BookOpen
-                className="w-5 h-5"
-                style={{ color: "var(--color-accent)" }}
-                aria-hidden="true"
-              />
-              <h2
-                id="subjects-heading"
-                className="text-lg font-semibold"
-                style={{ color: "var(--color-text-dark)" }}
-              >
-                Asignaturas
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="btn btn-primary text-sm"
-            >
-              <Plus className="w-4 h-4" /> Nueva asignatura
-            </button>
-          </div>
-
-          {loading ? (
-            <p style={{ color: "var(--color-text-medium)" }}>
-              Cargando asignaturas...
-            </p>
-          ) : subjects.length === 0 ? (
-            <div
-              className="text-center py-12 rounded-lg border-2 border-dashed"
-              style={{
-                color: "var(--color-text-muted)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              Aún no hay asignaturas. Crea la primera con el botón de arriba.
-            </div>
-          ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {subjects.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      router.push(`/admin/dashboard/subjects/${s.id}`)
-                    }
-                    className="card card-interactive p-5 text-left w-full h-full"
-                    aria-label={`Ver la asignatura ${s.name}`}
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {subjects.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/admin/dashboard/subjects/${s.id}`)
+                  }
+                  className="card card-interactive p-5 text-left w-full h-full"
+                  aria-label={`Ver la asignatura ${s.name}`}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <h3
+                      className="font-semibold"
+                      style={{ color: "var(--color-text-dark)" }}
+                    >
+                      {s.name}
+                    </h3>
+                    <span
+                      className="text-xs px-2 py-0.5 rounded font-mono shrink-0"
+                      style={{
+                        background: "var(--color-accent-soft)",
+                        color: "var(--color-accent)",
+                      }}
+                    >
+                      {s.code}
+                    </span>
+                  </div>
+                  <p
+                    className="text-sm mb-3 line-clamp-2"
+                    style={{ color: "var(--color-text-medium)" }}
                   >
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <h3
-                        className="font-semibold"
-                        style={{ color: "var(--color-text-dark)" }}
-                      >
-                        {s.name}
-                      </h3>
-                      <span
-                        className="text-xs px-2 py-0.5 rounded font-mono shrink-0"
-                        style={{
-                          background: "var(--color-accent-soft)",
-                          color: "var(--color-accent)",
-                        }}
-                      >
-                        {s.code}
-                      </span>
-                    </div>
-                    <p
-                      className="text-sm mb-3 line-clamp-2"
-                      style={{ color: "var(--color-text-medium)" }}
-                    >
-                      {s.objective || "Sin objetivo definido"}
-                    </p>
-                    <div
-                      className="flex gap-4 text-xs"
-                      style={{ color: "var(--color-text-muted)" }}
-                    >
-                      <span>{s.credits} créditos</span>
-                      <span>{s.topicCount} temas</span>
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </main>
+                    {s.objective || "Sin objetivo definido"}
+                  </p>
+                  <div
+                    className="flex gap-4 text-xs"
+                    style={{ color: "var(--color-text-muted)" }}
+                  >
+                    <span>{s.credits} créditos</span>
+                    <span>{s.topicCount} temas</span>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {showCreate && (
         <CreateSubjectModal
@@ -338,7 +223,7 @@ export default function DashboardClient({ userName }: { userName: string }) {
           }}
         />
       )}
-    </div>
+    </AdminShell>
   );
 }
 

@@ -3,6 +3,7 @@
 import { ExternalLink, Pencil, Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/Toast";
+import { type ConfirmOptions, useConfirm } from "@/components/ui/ConfirmDialog";
 import { CSV_TEMPLATE } from "@/lib/lecturas/plantilla";
 import {
   parseBogotaLocal,
@@ -175,6 +176,7 @@ export default function CourseReading({
   readOnly: boolean;
 }) {
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
   const [view, setView] = useState<View | null>(null);
   const [settings, setSettings] = useState(EMPTY_SETTINGS);
   const [form, setForm] = useState<ReadingForm | null>(null);
@@ -275,13 +277,13 @@ export default function CourseReading({
     }
   };
 
-  const act = (
+  const act = async (
     r: ReadingRow,
     action: string,
     done: string,
-    confirm?: string,
+    ask?: ConfirmOptions,
   ) => {
-    if (confirm && !window.confirm(confirm)) return;
+    if (ask && !(await confirm(ask))) return;
     call(
       r.id,
       `${base}/readings/${r.id}/actions`,
@@ -290,8 +292,14 @@ export default function CourseReading({
     );
   };
 
-  const remove = (r: ReadingRow) => {
-    if (!window.confirm(`¿Quitar «${r.name}» del cronograma?`)) return;
+  const remove = async (r: ReadingRow) => {
+    const ok = await confirm({
+      title: `¿Quitar «${r.name}» del cronograma?`,
+      body: "Solo se puede quitar mientras nadie haya salido sorteado.",
+      confirmLabel: "Quitar",
+      tone: "danger",
+    });
+    if (!ok) return;
     call(
       r.id,
       `${base}/readings/${r.id}`,
@@ -812,12 +820,11 @@ export default function CourseReading({
                           className="btn btn-primary text-xs disabled:opacity-50"
                           disabled={busy === r.id}
                           onClick={() =>
-                            act(
-                              r,
-                              "launch",
-                              "Sorteo ejecutado",
-                              `¿Sortear «${r.name}» ahora con sus plazos?`,
-                            )
+                            act(r, "launch", "Sorteo ejecutado", {
+                              title: `¿Sortear «${r.name}» ahora?`,
+                              body: "Se elige al ganador y a los dos elegibles con los plazos que tiene programados y se envían los correos.",
+                              confirmLabel: "Sortear ahora",
+                            })
                           }
                         >
                           Sortear ahora
@@ -830,12 +837,11 @@ export default function CourseReading({
                         className="btn btn-ghost text-xs disabled:opacity-50"
                         disabled={busy === r.id}
                         onClick={() =>
-                          act(
-                            r,
-                            "open",
-                            "Lectura abierta al curso",
-                            "¿Abrir la lectura a todo el curso sin esperar las ventanas?",
-                          )
+                          act(r, "open", "Lectura abierta al curso", {
+                            title: `¿Abrir «${r.name}» a todo el curso?`,
+                            body: "No se esperan las ventanas de los candidatos: la toma el primero que acepte.",
+                            confirmLabel: "Abrir al curso",
+                          })
                         }
                       >
                         Abrir al curso
@@ -847,12 +853,13 @@ export default function CourseReading({
                         className="btn btn-ghost text-xs disabled:opacity-50"
                         disabled={busy === r.id}
                         onClick={() =>
-                          act(
-                            r,
-                            "cancel",
-                            "Lectura cancelada",
-                            `¿Cancelar «${r.name}»?`,
-                          )
+                          act(r, "cancel", "Lectura cancelada", {
+                            title: `¿Cancelar «${r.name}»?`,
+                            body: "La lectura deja de estar en sorteo y no se puede reanudar.",
+                            confirmLabel: "Cancelar lectura",
+                            cancelLabel: "Volver",
+                            tone: "danger",
+                          })
                         }
                       >
                         Cancelar
@@ -865,7 +872,11 @@ export default function CourseReading({
                           className="btn btn-ghost text-xs disabled:opacity-50"
                           disabled={busy === r.id}
                           onClick={() =>
-                            act(r, "completed", "Registrado: cumplió")
+                            act(r, "completed", "Registrado: cumplió", {
+                              title: `¿${r.assignedTo?.name ?? "El asignado"} cumplió con «${r.name}»?`,
+                              body: "Queda en su historial como lectura cumplida. No se puede deshacer.",
+                              confirmLabel: "Sí, cumplió",
+                            })
                           }
                         >
                           Cumplió
@@ -875,12 +886,12 @@ export default function CourseReading({
                           className="btn btn-ghost text-xs disabled:opacity-50"
                           disabled={busy === r.id}
                           onClick={() =>
-                            act(
-                              r,
-                              "failed",
-                              "Registrado: no cumplió",
-                              "Su peso en los sorteos bajará ×0,5. ¿Continuar?",
-                            )
+                            act(r, "failed", "Registrado: no cumplió", {
+                              title: `¿${r.assignedTo?.name ?? "El asignado"} no cumplió con «${r.name}»?`,
+                              body: "Su peso en los sorteos bajará ×0,5 y queda en su historial. No se puede deshacer.",
+                              confirmLabel: "No cumplió",
+                              tone: "danger",
+                            })
                           }
                         >
                           No cumplió
@@ -1044,6 +1055,7 @@ export default function CourseReading({
           )}
         </ul>
       )}
+      {dialog}
     </section>
   );
 }

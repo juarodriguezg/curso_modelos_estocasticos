@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AdminShell, inputClass, inputStyle, labelClass } from "../AdminShell";
 import { adminFetch, type Period } from "../adminApi";
 
@@ -11,6 +12,7 @@ const EMPTY = { name: "", startDate: "", endDate: "" };
 // Gestión de periodos académicos (RF-CUR-10, RF-CUR-07).
 export default function PeriodsClient() {
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
   const [periods, setPeriods] = useState<Period[]>([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(EMPTY);
@@ -67,7 +69,13 @@ export default function PeriodsClient() {
   };
 
   const handleDelete = async (p: Period) => {
-    if (!window.confirm(`¿Eliminar el periodo ${p.name}?`)) return;
+    const sure = await confirm({
+      title: `¿Eliminar el periodo ${p.name}?`,
+      body: "Solo se puede eliminar si no tiene cursos.",
+      confirmLabel: "Eliminar",
+      tone: "danger",
+    });
+    if (!sure) return;
     const { ok, data } = await adminFetch(`/api/admin/periods/${p.id}`, {
       method: "DELETE",
     });
@@ -78,11 +86,10 @@ export default function PeriodsClient() {
   };
 
   return (
-    <AdminShell title="Periodos académicos">
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <p className="text-sm" style={{ color: "var(--color-text-medium)" }}>
-          Los cursos heredan las fechas de su periodo.
-        </p>
+    <AdminShell
+      title="Periodos académicos"
+      subtitle="Los cursos heredan las fechas de su periodo."
+      actions={
         <button
           type="button"
           onClick={openCreate}
@@ -90,8 +97,8 @@ export default function PeriodsClient() {
         >
           <Plus className="w-4 h-4" aria-hidden="true" /> Nuevo periodo
         </button>
-      </div>
-
+      }
+    >
       {showForm && (
         <form
           onSubmit={handleSubmit}
@@ -234,6 +241,7 @@ export default function PeriodsClient() {
           </table>
         </div>
       )}
+      {dialog}
     </AdminShell>
   );
 }

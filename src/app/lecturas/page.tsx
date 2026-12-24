@@ -3,8 +3,10 @@
 import { BookOpen, ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Footer from "@/components/Footer";
-import Sidebar from "@/components/Sidebar";
+import StudentHeader from "@/components/StudentHeader";
 import { useToast } from "@/components/Toast";
+import { type ConfirmOptions, useConfirm } from "@/components/ui/ConfirmDialog";
+import { notifyNotificationsChanged } from "@/lib/client/session";
 import { parseBogotaLocal } from "@/lib/lecturas/plazos";
 
 type Status =
@@ -105,6 +107,7 @@ async function api(url: string, init: RequestInit = {}) {
 // abiertas y ver el cronograma y los sorteos de sus cursos.
 export default function LecturasPage() {
   const { toast } = useToast();
+  const { confirm, dialog } = useConfirm();
   const [courses, setCourses] = useState<CourseReadings[] | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -131,10 +134,10 @@ export default function LecturasPage() {
     key: string,
     url: string,
     body: unknown,
-    confirmText: string,
+    ask: ConfirmOptions,
     done: string,
   ) => {
-    if (!window.confirm(confirmText)) return;
+    if (!(await confirm(ask))) return;
     setBusy(key);
     const { ok, data } = await api(url, {
       method: "POST",
@@ -143,12 +146,14 @@ export default function LecturasPage() {
     setBusy(null);
     if (ok) toast(done, "success");
     else toast(data.error || "No se pudo registrar tu respuesta", "error");
-    load();
+    await load();
+    notifyNotificationsChanged();
   };
 
   const markRead = async () => {
     await api("/api/notifications", { method: "POST" });
-    load();
+    await load();
+    notifyNotificationsChanged();
   };
 
   const unread = notices.filter((n) => !n.readAt);
@@ -164,69 +169,12 @@ export default function LecturasPage() {
 
   return (
     <div
-      className="flex min-h-screen"
+      className="min-h-screen flex flex-col"
       style={{ background: "var(--color-background)" }}
     >
-      <Sidebar />
+      <StudentHeader title="Mis lecturas" />
       <div className="flex flex-col flex-grow">
-        <header
-          className="flex justify-between items-center px-8 py-4 shadow-sm border-b"
-          style={{
-            background: "var(--color-surface)",
-            borderColor: "var(--color-border)",
-          }}
-        >
-          <div className="flex-1" />
-          <h1
-            className="text-2xl font-bold text-center flex-1"
-            style={{ color: "var(--color-header)" }}
-          >
-            Mis lecturas
-          </h1>
-          <div className="flex-1 text-right">
-            <a href="/perfil" className="btn btn-ghost text-sm">
-              Perfil
-            </a>
-          </div>
-        </header>
-
         <main className="flex-grow max-w-4xl mx-auto p-4 sm:p-8 space-y-6 w-full">
-          {unread.length > 0 && (
-            <section className="card p-5" aria-labelledby="notices-heading">
-              <div className="flex items-center justify-between gap-3 mb-2">
-                <h2
-                  id="notices-heading"
-                  className="text-lg font-semibold"
-                  style={{ color: "var(--color-text-dark)" }}
-                >
-                  Avisos nuevos ({unread.length})
-                </h2>
-                <button
-                  type="button"
-                  className="btn btn-ghost text-xs"
-                  onClick={markRead}
-                >
-                  Marcar como leídos
-                </button>
-              </div>
-              <ul className="space-y-2">
-                {unread.map((n) => (
-                  <li
-                    key={n.id}
-                    className="text-sm"
-                    style={{ color: "var(--color-text-dark)" }}
-                  >
-                    <strong>{n.title}</strong>
-                    <span style={{ color: "var(--color-text-medium)" }}>
-                      {" "}
-                      — {n.body}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {actions.map(({ course, r }) => {
             const myTurn = !!r.me?.isTurn;
             return (
@@ -282,7 +230,11 @@ export default function LecturasPage() {
                             r.id,
                             `/api/lecturas/${r.id}/accept-open`,
                             {},
-                            `¿Tomar «${r.name}»?`,
+                            {
+                              title: `¿Tomar «${r.name}»?`,
+                              body: `Quedarás asignado y deberás presentarla el ${fmt(r.deliveryAt)}.`,
+                              confirmLabel: "Tomar la lectura",
+                            },
                             "La lectura es tuya",
                           )
                         }
@@ -300,7 +252,11 @@ export default function LecturasPage() {
                               r.id,
                               `/api/lecturas/${r.id}/respond`,
                               { accept: true },
-                              `¿Aceptas la lectura «${r.name}»?`,
+                              {
+                                title: `¿Aceptas «${r.name}»?`,
+                                body: `Quedarás asignado y deberás presentarla el ${fmt(r.deliveryAt)}. Aceptar baja un poco tu peso en los próximos sorteos.`,
+                                confirmLabel: "Acepto",
+                              },
                               "Lectura aceptada",
                             )
                           }
@@ -316,7 +272,12 @@ export default function LecturasPage() {
                               r.id,
                               `/api/lecturas/${r.id}/respond`,
                               { accept: false },
-                              `¿Rechazar «${r.name}»? El turno pasará al siguiente y tu peso en los sorteos bajará.`,
+                              {
+                                title: `¿Rechazar «${r.name}»?`,
+                                body: "El turno pasa a la siguiente persona y tu peso en los próximos sorteos baja a la mitad.",
+                                confirmLabel: "No acepto",
+                                tone: "danger",
+                              },
                               "Rechazo registrado",
                             )
                           }
@@ -330,6 +291,42 @@ export default function LecturasPage() {
               </section>
             );
           })}
+
+          {unread.length > 0 && (
+            <section className="card p-5" aria-labelledby="notices-heading">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h2
+                  id="notices-heading"
+                  className="text-lg font-semibold"
+                  style={{ color: "var(--color-text-dark)" }}
+                >
+                  Avisos nuevos ({unread.length})
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-ghost text-xs"
+                  onClick={markRead}
+                >
+                  Marcar como leídos
+                </button>
+              </div>
+              <ul className="space-y-2">
+                {unread.map((n) => (
+                  <li
+                    key={n.id}
+                    className="text-sm"
+                    style={{ color: "var(--color-text-dark)" }}
+                  >
+                    <strong>{n.title}</strong>
+                    <span style={{ color: "var(--color-text-medium)" }}>
+                      {" "}
+                      — {n.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {courses === null ? (
             <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
@@ -398,15 +395,15 @@ export default function LecturasPage() {
                     )}
                   </div>
                 </div>
-                <ul
-                  className="divide-y"
-                  style={{ borderColor: "var(--color-border)" }}
-                >
-                  {c.readings.map((r) => (
+                <ul>
+                  {c.readings.map((r, i) => (
                     <li
                       key={r.id}
-                      className="py-2 text-sm"
-                      style={{ color: "var(--color-text-dark)" }}
+                      className={`py-2 text-sm ${i > 0 ? "border-t" : ""}`}
+                      style={{
+                        color: "var(--color-text-dark)",
+                        borderColor: "var(--color-border)",
+                      }}
                     >
                       <div className="flex justify-between gap-3 flex-wrap">
                         <span>{r.name}</span>
@@ -452,6 +449,7 @@ export default function LecturasPage() {
         </main>
         <Footer />
       </div>
+      {dialog}
     </div>
   );
 }

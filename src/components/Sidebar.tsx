@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { NOTIFICATIONS_EVENT } from "@/lib/client/session"
 import {
   Home,
   Library,
@@ -133,6 +134,23 @@ export default function Sidebar() {
 
     loadStructure()
   }, [])
+
+  // El contador de avisos se refresca cuando una página los cambia (responder,
+  // tomar una lectura, marcar como leídos), sin tener que recargar.
+  useEffect(() => {
+    if (!isStudent) return
+    const refresh = () => {
+      const token = localStorage.getItem('token')
+      fetch('/api/notifications', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => d && setUnread(d.unread))
+        .catch(() => {})
+    }
+    window.addEventListener(NOTIFICATIONS_EVENT, refresh)
+    return () => window.removeEventListener(NOTIFICATIONS_EVENT, refresh)
+  }, [isStudent])
 
   // Auto-expand the asignatura and parte that contain the current page
   useEffect(() => {
