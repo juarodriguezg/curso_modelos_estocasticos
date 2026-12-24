@@ -8,6 +8,7 @@ interface LinkInfo {
   reading: string;
   course: string;
   deadline: string | null;
+  delivery: string | null;
   canAct: boolean;
   reason: string | null;
 }
@@ -64,9 +65,11 @@ export default function ResponderPage() {
         >
           {done
             ? "Respuesta registrada"
-            : accept
-              ? "Aceptar la lectura"
-              : "Rechazar la lectura"}
+            : !info
+              ? "Responder la lectura"
+              : accept
+                ? "Aceptar la lectura"
+                : "Rechazar la lectura"}
         </h1>
 
         {error && (
@@ -99,7 +102,13 @@ export default function ResponderPage() {
                 className="text-xs mt-2"
                 style={{ color: "var(--color-text-muted)" }}
               >
-                Plazo: {info.deadline}
+                Plazo para responder: {info.deadline}
+                {info.delivery && (
+                  <>
+                    <br />
+                    Entrega de la lectura: {info.delivery}
+                  </>
+                )}
               </p>
             )}
 

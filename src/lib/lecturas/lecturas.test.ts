@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { WEIGHTS } from "./config";
-import { escapeHtml, lastNameFirst } from "./correos";
+import {
+  announcementEmail,
+  confirmedEmail,
+  escapeHtml,
+  lastNameFirst,
+  openCourseEmail,
+  waitingEmail,
+} from "./correos";
 import { normalizeDateTime, parseScheduleCsv } from "./importar";
 import { applyFactor, recoveredWeight } from "./pesos";
 import { CSV_TEMPLATE } from "./plantilla";
 import {
+  earliest,
   endOfBogotaDay,
   parseBogotaLocal,
   suggestDeadlines,
   toBogotaLocal,
+  withPeriod,
 } from "./plazos";
 import { currentCandidate, deadlineFor } from "./proceso";
 import {
@@ -269,5 +278,47 @@ describe("importar: fecha de sorteo inválida", () => {
     expect(res.ok).toBe(false);
     if (!res.ok)
       expect(res.errors).toEqual(["Fecha vacía o inválida: Fecha del sorteo."]);
+  });
+});
+
+describe("puntuación de fechas y fin de la fase abierta", () => {
+  it("withPeriod no duplica el punto de «p. m.»", () => {
+    expect(withPeriod("lunes, 4 de enero, 8:00 p. m.")).toBe(
+      "lunes, 4 de enero, 8:00 p. m.",
+    );
+    expect(withPeriod("sin hora")).toBe("sin hora.");
+  });
+
+  it("ningún correo con fecha termina en doble punto", () => {
+    const r = { name: "Lectura" };
+    const d = new Date("2027-01-04T01:00:00Z"); // 8:00 p. m. en Bogotá
+    const htmls = [
+      waitingEmail(r, 2, d, d).html,
+      announcementEmail(r, {
+        winner: "A",
+        eligible1: "B",
+        eligible2: "C",
+        deliveryAt: d,
+        guidelinesUrl: null,
+        passagesUrl: null,
+      }).html,
+      confirmedEmail(r, {
+        deliveryAt: d,
+        bookUrl: "https://x.co",
+        passagesUrl: null,
+      }).html,
+      openCourseEmail(r, d).html,
+    ];
+    for (const html of htmls) {
+      expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/m\.\./);
+    }
+  });
+
+  it("la fase abierta cierra en lo que llegue primero", () => {
+    const fin = new Date("2026-11-29T04:59:59Z");
+    expect(earliest(new Date("2027-02-02T13:00:00Z"), fin)).toBe(fin);
+    const antes = new Date("2026-11-20T13:00:00Z");
+    expect(earliest(antes, fin)).toBe(antes);
+    expect(earliest(null, fin)).toBe(fin);
   });
 });

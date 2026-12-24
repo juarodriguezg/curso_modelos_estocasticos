@@ -146,7 +146,7 @@ Reemplaza a la hoja de cálculo con Apps Script y al formulario de Google: el cr
 - **Cumplió / No cumplió**: cuando la lectura se presenta. «No cumplió» baja el peso del estudiante.
 
 En la misma sección:
-- **"Pesos y faltas"** muestra el peso de cada estudiante: baja al rechazar o dejar vencer (×0,5), al aceptar (×0,7) y al no cumplir (×0,5), y se recupera poco a poco tras 3 semanas sin participar.
+- **"Pesos y faltas"** muestra el peso de cada estudiante: baja al rechazar o dejar vencer (×0,5), al aceptar (×0,7) y al no cumplir (×0,5), y se recupera poco a poco (×1,1 al día) tras 3 semanas sin salir en un sorteo ni ser penalizado. Cada cambio de peso queda en el registro de eventos.
 - **"Registro de eventos"** es el equivalente de la hoja Log: sorteos, respuestas (incluidas las fuera de turno), escalamientos, correos y errores.
 
 **Estudiantes** (enlace **"Mis lecturas"** en el menú, con el número de avisos sin leer):

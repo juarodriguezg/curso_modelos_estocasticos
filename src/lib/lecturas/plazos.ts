@@ -72,3 +72,14 @@ export function formatDeadline(date: Date): string {
     minute: "2-digit",
   }).format(date);
 }
+
+// La fecha más temprana entre una opcional y otra obligatoria.
+export function earliest(a: Date | null | undefined, b: Date): Date {
+  return a && a < b ? a : b;
+}
+
+// Cierra una frase con punto sin duplicarlo: las horas formateadas ya
+// terminan en punto ("8:00 p. m.").
+export function withPeriod(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
+}

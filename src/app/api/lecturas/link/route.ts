@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
       reading: r.name,
       course: courseLabel(r.course),
       deadline: formatDeadline(deadlineFor(r, me.position)),
+      delivery: formatDeadline(r.deliveryAt),
       canAct,
       reason,
     });

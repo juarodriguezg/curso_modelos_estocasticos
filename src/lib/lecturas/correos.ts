@@ -1,5 +1,5 @@
 import { EMAIL_SIGNATURE } from "./config";
-import { formatDeadline } from "./plazos";
+import { formatDeadline, withPeriod } from "./plazos";
 
 // Correos de lecturas, portados de aut-sorteo-lecturas/Correos.gs (mismos
 // asuntos y textos). Todo valor variable pasa por escapeHtml.
@@ -96,7 +96,7 @@ export function waitingEmail(
     subject: `[Lecturas] Estás en lista de espera — ${r.name}`,
     html: layout(`<p style="${P}">Hola,</p>
 <p style="${P}">${intro}</p>
-<p style="${P}">${when}<br>Tu plazo sería hasta el ${escapeHtml(formatDeadline(ownDeadline))}.</p>`),
+<p style="${P}">${when}<br>Tu plazo sería hasta el ${escapeHtml(withPeriod(formatDeadline(ownDeadline)))}</p>`),
   };
 }
 
@@ -125,7 +125,7 @@ export function announcementEmail(
     v.passagesUrl
       ? `<p style="${base}">C.&nbsp;&nbsp;Para determinar el <b><i>pasaje</i></b> que le corresponde leer debe consultar el archivo: ${link(v.passagesUrl)}.</p>`
       : "",
-    `<p style="${base}">D.&nbsp;&nbsp;<b><i>Fecha máxima de entrega</i></b> del enlace (respondiendo únicamente a este correo): <b><i><span style="color:#EE0000">${escapeHtml(formatDeadline(v.deliveryAt))}</span></i></b>.</p>`,
+    `<p style="${base}">D.&nbsp;&nbsp;<b><i>Fecha máxima de entrega</i></b> del enlace (respondiendo únicamente a este correo): <b><i><span style="color:#EE0000">${escapeHtml(withPeriod(formatDeadline(v.deliveryAt)))}</span></i></b></p>`,
   ];
   return {
     subject: `ME01: Ganador y elegibles — ${r.name}`,
@@ -161,7 +161,7 @@ export function confirmedEmail(
     subject: `[Lecturas] Confirmado — ${r.name}`,
     html: layout(`<p style="${P}">Hola,</p>
 <p style="${P}">Tu participación en la lectura ${lectura(r)} ha sido confirmada.</p>
-<p style="${P}">Libro: ${link(v.bookUrl)}${v.passagesUrl ? `<br>Pasajes: ${link(v.passagesUrl)}` : ""}<br>Fecha máxima de entrega: <strong>${escapeHtml(formatDeadline(v.deliveryAt))}</strong>.</p>
+<p style="${P}">Libro: ${link(v.bookUrl)}${v.passagesUrl ? `<br>Pasajes: ${link(v.passagesUrl)}` : ""}<br>Fecha máxima de entrega: <strong>${escapeHtml(withPeriod(formatDeadline(v.deliveryAt)))}</strong></p>
 <p style="${P}">Prepárate para presentar en clase. ¡Mucho éxito!</p>`),
   };
 }
@@ -184,7 +184,7 @@ export function openCourseEmail(r: ReadingInfo, openUntil: Date): Email {
     subject: `[Lecturas] Lectura abierta al curso — ${r.name}`,
     html: layout(`<p style="${P}">Hola a todos,</p>
 <p style="${P}">La lectura ${lectura(r)} quedó sin asignar en las ventanas prioritarias.</p>
-<p style="${P}">Ahora está abierta: el primer estudiante que la acepte queda asignado. Disponible hasta el ${escapeHtml(formatDeadline(openUntil))}.</p>
+<p style="${P}">Ahora está abierta: el primer estudiante que la acepte queda asignado. Disponible hasta el ${escapeHtml(withPeriod(formatDeadline(openUntil)))}</p>
 <p style="${P}">${button(appUrl("/lecturas"), "Tomar la lectura", "#2e7d32")}</p>`),
   };
 }

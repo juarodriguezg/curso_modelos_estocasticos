@@ -155,6 +155,10 @@ interface ImportPreview {
   valid: number;
 }
 
+// "1 lectura", "3 lecturas".
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
 const IMPORT_LABEL = {
   ok: "Se programará",
   error: "Con errores",
@@ -324,7 +328,7 @@ export default function CourseReading({
         method: "POST",
         body: JSON.stringify({ csv: importCsv, commit: true }),
       },
-      `${preview?.valid ?? 0} lecturas programadas`,
+      plural(preview?.valid ?? 0, "lectura programada", "lecturas programadas"),
     );
     if (done) {
       setPreview(null);
@@ -615,7 +619,7 @@ export default function CourseReading({
               disabled={preview.valid === 0 || busy === "import"}
               onClick={confirmImport}
             >
-              Programar {preview.valid} lecturas
+              Programar {plural(preview.valid, "lectura", "lecturas")}
             </button>
             <button
               type="button"
@@ -930,6 +934,7 @@ export default function CourseReading({
                           {current && " (turno vigente)"} · plazo{" "}
                           {fmt(c.deadline)}
                           {c.respondedVia === "link" && " · por correo"}
+                          {c.respondedVia === "session" && " · en la página"}
                         </li>
                       );
                     })}
@@ -959,8 +964,9 @@ export default function CourseReading({
           Registro de eventos
         </button>
         <span style={{ color: "var(--color-text-muted)" }}>
-          Correos: {(view.emails.PENDING ?? 0) + (view.emails.SENDING ?? 0)} por
-          enviar · {view.emails.SENT ?? 0} enviados
+          Cola de correos (todos los cursos):{" "}
+          {(view.emails.PENDING ?? 0) + (view.emails.SENDING ?? 0)} por enviar ·{" "}
+          {view.emails.SENT ?? 0} enviados
           {(view.emails.ERROR ?? 0) > 0 && (
             <strong style={{ color: "var(--color-error, #c62828)" }}>
               {" "}

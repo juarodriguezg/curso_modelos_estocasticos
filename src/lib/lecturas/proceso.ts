@@ -16,7 +16,7 @@ import {
 import { signLink } from "./enlaces";
 import { courseRecipients, enqueueEmail, notify } from "./notificaciones";
 import { applyFactor, recoveredWeight } from "./pesos";
-import { endOfBogotaDay, formatDeadline } from "./plazos";
+import { earliest, endOfBogotaDay, formatDeadline, withPeriod } from "./plazos";
 import { drawCandidates, NotEnoughStudentsError, type Rng } from "./sorteo";
 
 // Máquina de estados de una lectura del cronograma (portada de Sorteo.gs,
@@ -144,23 +144,30 @@ function assertCourseActive(course: { status: string }) {
   }
 }
 
-// Aplica un factor de penalización al peso del estudiante en el curso.
+// Aplica un factor de penalización al peso del estudiante en el curso y
+// registra la fecha: la recuperación diaria solo empieza tras
+// RECOVERY_AFTER_WEEKS semanas sin salir en un sorteo ni ser penalizado (si
+// no, quien nunca había aceptado recuperaba ×1,1 el mismo día del rechazo).
+// Devuelve el cambio de peso para el registro de eventos.
 async function penalize(
   tx: Tx,
   courseId: string,
   userId: string,
   factor: number,
+  at: Date,
   extra: Prisma.ReadingParticipantUpdateInput = {},
-): Promise<void> {
+): Promise<string> {
   const current = await tx.readingParticipant.upsert({
     where: { courseId_userId: { courseId, userId } },
     create: { courseId, userId },
     update: {},
   });
+  const weight = applyFactor(current.weight, factor);
   await tx.readingParticipant.update({
     where: { id: current.id },
-    data: { weight: applyFactor(current.weight, factor), ...extra },
+    data: { weight, lastParticipationAt: at, ...extra },
   });
+  return `Peso ${current.weight.toFixed(2)} → ${weight.toFixed(2)}.`;
 }
 
 function responseLinks(c: { id: string }, deadline: Date) {
@@ -186,7 +193,7 @@ async function notifyTurn(
       c.position === 1
         ? `Fuiste seleccionado: ${r.name}`
         : `Ahora es tu turno: ${r.name}`,
-    body: `Tienes hasta el ${formatDeadline(deadline)} para aceptar o rechazar la lectura`,
+    body: `Tienes hasta el ${formatDeadline(deadline)} para aceptar o rechazar la lectura.`,
   });
   const email =
     c.position === 1
@@ -205,15 +212,15 @@ async function notifyTurn(
   );
 }
 
-// Fin de la fase abierta: inicio del siguiente sorteo programado del curso; si
-// no hay, el fin del periodo académico.
+// Fin de la fase abierta: el inicio del siguiente sorteo programado del curso
+// o el fin del periodo académico, lo que llegue primero.
 async function openPhaseEnd(tx: Tx, r: ReadingFull, from: Date): Promise<Date> {
   const next = await tx.reading.findFirst({
     where: { courseId: r.courseId, status: "SCHEDULED", drawAt: { gt: from } },
     orderBy: { drawAt: "asc" },
     select: { drawAt: true },
   });
-  return next?.drawAt ?? endOfBogotaDay(r.course.period.endDate);
+  return earliest(next?.drawAt, endOfBogotaDay(r.course.period.endDate));
 }
 
 async function openToCourse(
@@ -238,7 +245,7 @@ async function openToCourse(
     {
       type: "READING_OPEN",
       title: `Lectura abierta al curso: ${r.name}`,
-      body: `La primera persona que la acepte queda asignada. Disponible hasta el ${formatDeadline(openUntil)}`,
+      body: `La primera persona que la acepte queda asignada. Disponible hasta el ${withPeriod(formatDeadline(openUntil))}`,
     },
   );
   await enqueueEmail(tx, {
@@ -266,14 +273,19 @@ async function advance(tx: Tx, id: string, now: Date): Promise<ReadingFull> {
           respondedVia: "system",
         },
       });
-      await penalize(tx, r.courseId, c.studentId, WEIGHTS.REJECT, {
-        rejectedCount: { increment: 1 },
-      });
+      const change = await penalize(
+        tx,
+        r.courseId,
+        c.studentId,
+        WEIGHTS.REJECT,
+        deadline,
+        { rejectedCount: { increment: 1 } },
+      );
       await logEvent(
         tx,
         r,
         "escalamiento",
-        `Ventana ${c.position} vencida sin respuesta de ${c.student.email}.`,
+        `Ventana ${c.position} vencida sin respuesta de ${c.student.email}. ${change}`,
       );
       r = await load(tx, id);
       c = currentCandidate(r.candidates);
@@ -563,9 +575,13 @@ async function assign(
   if (count === 0) {
     throw new ReadingError(409, "Otra persona ya tomó esta lectura");
   }
-  await penalize(tx, r.courseId, userId, WEIGHTS.PARTICIPATION, {
-    lastParticipationAt: now,
-  });
+  const change = await penalize(
+    tx,
+    r.courseId,
+    userId,
+    WEIGHTS.PARTICIPATION,
+    now,
+  );
 
   const student = await tx.user.findUniqueOrThrow({
     where: { id: userId },
@@ -576,13 +592,13 @@ async function assign(
     tx,
     r,
     "confirmacion",
-    `Lectura asignada a ${student.email}.`,
+    `Lectura asignada a ${student.email}. ${change}`,
     actor,
   );
   await notify(tx, [userId], {
     type: "READING_ASSIGNED",
     title: `Lectura confirmada: ${r.name}`,
-    body: `Quedó asignada a ti. Entrega: ${formatDeadline(r.deliveryAt)}`,
+    body: `Quedó asignada a ti. Entrega: ${withPeriod(formatDeadline(r.deliveryAt))}`,
   });
   await enqueueEmail(tx, {
     to: student.email,
@@ -671,14 +687,14 @@ export async function respond(
       await assign(tx, r, userId, now, c.student.email);
       return false;
     }
-    await penalize(tx, r.courseId, userId, WEIGHTS.REJECT, {
+    const change = await penalize(tx, r.courseId, userId, WEIGHTS.REJECT, now, {
       rejectedCount: { increment: 1 },
     });
     await logEvent(
       tx,
       r,
       "respuesta",
-      `${c.student.email} rechazó (ventana ${c.position}).`,
+      `${c.student.email} rechazó (ventana ${c.position}). ${change}`,
       c.student.email,
     );
     await advance(tx, id, now); // pasa el turno de inmediato
@@ -781,18 +797,18 @@ export function markOutcome(
         },
         update: { completedCount: { increment: 1 } },
       });
-    } else {
-      await penalize(tx, r.courseId, r.assignedToId, WEIGHTS.FAILURE, {
-        failedCount: { increment: 1 },
-      });
     }
+    const change =
+      outcome === "COMPLETED"
+        ? ""
+        : ` ${await penalize(tx, r.courseId, r.assignedToId, WEIGHTS.FAILURE, now, { failedCount: { increment: 1 } })}`;
     await logEvent(
       tx,
       r,
       "resultado",
       outcome === "COMPLETED"
         ? "Registrado: cumplió."
-        : "Registrado: no cumplió.",
+        : `Registrado: no cumplió.${change}`,
       "administrador",
     );
   });
